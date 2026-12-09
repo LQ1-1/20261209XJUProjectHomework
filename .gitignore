@@ -1,0 +1,24 @@
+# macOS 和本地编辑器文件
+.DS_Store
+.idea/
+*.iml
+
+# Python 字节码和虚拟环境
+__pycache__/
+*.pyc
+.venv/
+
+# 前端依赖和构建产物
+node_modules/
+dist/
+
+# SQLite 作业运行时生成的数据库和临时文件
+*.db
+*.sqlite
+*.sqlite3
+*-journal
+*-wal
+*-shm
+
+# Word 编辑时生成的临时文件
+~$*.docx
