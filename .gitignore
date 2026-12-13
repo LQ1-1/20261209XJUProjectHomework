@@ -1,7 +1,33 @@
+# 本仓库只发布项目，作业和本地交接记录留在工作区
+/Homework/
+/Project/handOff/
+
 # macOS 和本地编辑器文件
 .DS_Store
 .idea/
 *.iml
+.vscode/
+*.swp
+*.swo
+
+# 本地环境变量、Spring 本机配置和私有密钥库
+.env
+.env.*
+!.env.example
+!.env.*.example
+application-local.yml
+application-local.yaml
+application-local.properties
+*.key
+*.p12
+*.pfx
+*.jks
+
+# 日志和 JVM 诊断文件
+*.log
+*.log.*
+*.hprof
+hs_err_pid*.log
 
 # Python 字节码和虚拟环境
 __pycache__/
@@ -11,6 +37,11 @@ __pycache__/
 # 前端依赖和构建产物
 node_modules/
 dist/
+/Project/Workplace/Frontend/.vite/
+/Project/Workplace/Frontend/coverage/
+/Project/Workplace/Frontend/playwright-report/
+/Project/Workplace/Frontend/test-results/
+*.tsbuildinfo
 
 # SQLite 作业运行时生成的数据库和临时文件
 *.db
