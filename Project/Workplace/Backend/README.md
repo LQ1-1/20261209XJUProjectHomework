@@ -29,3 +29,24 @@
 
 - 本地运行使用 `./mvnw spring-boot:run`。Flyway 负责表结构与系统参数，默认无启用国家或采集任务。
 - 仅在专用空测试库上设置 `EXAMTRACKER_TEST_DB=true` 后执行 `./mvnw clean verify`。集成测试会执行迁移，验证 MySQL 会话时区、默认配置及重复迁移。未显式启用时跳过数据库测试。
+
+## B02 管理员与会话
+
+首次启动还需通过环境变量提供 `SUPER_ADMIN_USERNAME` 和 `SUPER_ADMIN_PASSWORD`。初始用户名限 1–64 位英文字母、数字、点、下划线或短横线。密码暂定至少 12 个字符且 UTF-8 编码不超过 72 字节。已存在超级管理员时不覆盖，初始化完成后可移除这两个变量。运行期间仍须提供数据库连接变量。
+
+以下路径相对于 `/api/v1`。会话 Cookie 为 Secure、HttpOnly、SameSite=Lax，空闲超时 30 分钟。请通过 HTTPS 使用浏览器会话。登录及退出用 POST，修改操作均需 CSRF 头。客户端先 GET `/auth/csrf`，保存会话并按返回的 headerName、token 发送请求，登录或注销后重新获取令牌。
+
+| 请求 | 参数及用途 |
+|---|---|
+| POST /auth/login | 表单 username、password。成功 204，凭证错误 401。 |
+| GET /auth/me | 当前管理员及 mustChangePassword。 |
+| POST /auth/password | JSON currentPassword、newPassword。变更后重新登录。 |
+| POST /auth/logout | 退出当前会话。 |
+| GET /admin/accounts | 超级管理员列出账户，不返回密码哈希。 |
+| POST /admin/accounts | JSON username、password，创建必须改密的普通管理员。 |
+| PATCH /admin/accounts/{id} | JSON version、enabled，启用或禁用普通管理员。 |
+| POST /admin/accounts/{id}/reset | JSON version、temporaryPassword，重置普通管理员密码。 |
+
+普通管理员被禁用或密码被修改后，原会话在下次请求时被拒绝。超级管理员恢复密码时，在持有数据库配置的交互终端执行 `java -jar target/examtracker-0.1.0-SNAPSHOT.jar --reset-super-password`，按提示输入两次临时密码。此命令不监听 Web 端口。操作完成后重新登录改密。
+
+集成测试须使用独立测试库，提供上述初始化变量并保留相同的测试密码用于重复验证。禁止将测试指向已有业务库。

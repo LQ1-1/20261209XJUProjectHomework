@@ -20,3 +20,10 @@ mybatis-plus:
 server:
   error:
     include-message: never
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
