@@ -90,3 +90,12 @@ V4 初始化 184 条语言字典（JDK 21 两字母代码去除重复旧码）�
 - 字典关联使用 typeId、levelId、countryId、cityId、centerId。全国安排明确填 timezone，城市或中心优先使用登记的 IANA 时区。创建时 status 为 SCHEDULED。examDateStart 必填，单日 examDateEnd 可空。published 控制展示。sourceUrls 至少一个 HTTP(S) 来源。改期保留 ID 并明确提交 RESCHEDULED。延期或取消保留原日期用于历史与归档。已归档场次改期须新建。
 - parentSessionId 可选，创建子场次时指向相同考试、等级、国家和日期的更大地理范围。管理详情只列本级 windows。slotKey 为批次和渠道的稳定键，label 为显示名称。仅官方明确允许时将 inheritable 设为 true。子项同键整体覆盖。openingMode 为 FIXED_DATE 时填 startDate，startTime、timezone 按已知精度提供。method 和 address 分别表示报名方式和地址，未知地址填 null。无批次时提交空数组。
 - 已有明确考点的相同场次允许追加互补来源与批次。疑似重复但考点不明、同键报名内容冲突及过期版本返回 409，由管理员核对。PUT 移除窗口采用逻辑删除，保存版本快照。管理员更新完整 data 时视为重新核实提交的来源。
+
+## B04 查询、分面与归档
+
+`GET /api/v1/public/exams` 公开查询已发布场次。可见子场次替代父级卡片。管理员登录后可用 `GET /api/v1/admin/exams` 查看包括未发布及父级在内的场次。录入每个报名窗口时必须明确传入布尔值 `inheritable`，未经确认填 false。
+
+- 多选参数 languageIds、brandIds、typeIds、levelIds、countryIds、cityIds、centerIds、statuses 用逗号分隔。同一维度取并集，不同维度取交集。公开接口 facets 返回忽略当前维度选择后的场次数，缺失项按 0 处理。
+- examFrom、examTo 与考试日期区间相交即可。registrationFrom、registrationTo 要求至少一个报名开始日落入区间。日期均为 YYYY-MM-DD，包含边界，可单独或组合使用。items 中每项包含 exam、完整 windows 和 sources。windows 的 matched 标识命中批次，inherited 标识继承批次。
+- sort 默认 EXAM_ASC，还支持 EXAM_DESC、REGISTRATION_ASC、REGISTRATION_DESC、UPDATED_DESC。报名排序按全部有效批次的最早已知日期，未知排最后。page 从 1 开始，size 可选 10、20（默认）、50、100。
+- scope 默认 CURRENT，公开查询默认显示正常及已改期场次，可显式传 statuses。考试结束日的当地次日零点起自动计为历史，查询时直接比较 archiveAt。HISTORY 仅查历史，ALL 同时查询当前与历史。freshness 取 FRESH、STALE 或 ARCHIVED。
