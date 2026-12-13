@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: examtracker
+  datasource:
+    url: ${EXAMTRACKER_DB_URL}
+    username: ${EXAMTRACKER_DB_USERNAME}
+    password: ${EXAMTRACKER_DB_PASSWORD}
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
+      data-source-properties:
+        connectionTimeZone: UTC
+  flyway:
+    clean-disabled: true
+    validate-on-migrate: true
+mybatis-plus:
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+server:
+  error:
+    include-message: never
