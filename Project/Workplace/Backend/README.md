@@ -82,3 +82,11 @@ V4 初始化 184 条语言字典（JDK 21 两字母代码去除重复旧码）�
 | /types | POST brandId、languageId、name、levelIds、enabled，PUT 追加 /{id} 并带 version。levelIds 为空数组表示不设等级。 |
 
 后续场次写入应调用 `CatalogService.validateSelection(typeId, levelId)` 核实类型和等级。分面数量在 B04 按真实场次计算。B03 不访问考试网站，不创建场次、来源或采集任务。
+
+## B04 场次与报名维护
+
+两级管理员均可操作 `/api/v1/admin/exams`。POST 新增，GET /{id} 读取，PUT /{id} 用完整 data 和原 version 更新，GET /{id}/history 倒序返回版本与内容快照。通过 B02 会话和 CSRF 校验。保存即表示管理员已核实所填官方来源及适用范围。此处仅登记引用，绝不启用网络采集。
+
+- 字典关联使用 typeId、levelId、countryId、cityId、centerId。全国安排明确填 timezone，城市或中心优先使用登记的 IANA 时区。创建时 status 为 SCHEDULED。examDateStart 必填，单日 examDateEnd 可空。published 控制展示。sourceUrls 至少一个 HTTP(S) 来源。改期保留 ID 并明确提交 RESCHEDULED。延期或取消保留原日期用于历史与归档。已归档场次改期须新建。
+- parentSessionId 可选，创建子场次时指向相同考试、等级、国家和日期的更大地理范围。管理详情只列本级 windows。slotKey 为批次和渠道的稳定键，label 为显示名称。仅官方明确允许时将 inheritable 设为 true。子项同键整体覆盖。openingMode 为 FIXED_DATE 时填 startDate，startTime、timezone 按已知精度提供。method 和 address 分别表示报名方式和地址，未知地址填 null。无批次时提交空数组。
+- 已有明确考点的相同场次允许追加互补来源与批次。疑似重复但考点不明、同键报名内容冲突及过期版本返回 409，由管理员核对。PUT 移除窗口采用逻辑删除，保存版本快照。管理员更新完整 data 时视为重新核实提交的来源。
