@@ -66,3 +66,19 @@ V3 以 JDK 21 的 ISO 国家代码及中、英、德显示名称初始化 249 �
 
 names 对象包含 zh、en、de、local，en 必填作为最终回退。时区使用 IANA 名称。POST 不提供 version，PUT 提交完整字段及当前 version，并发过期返回 409。已建城市和考点不能直接更换上级。
 地理解析入口为 GeographyService.resolve。只有调用方确认官方未公布城市时才可传 officiallyOmitted=true。REVIEW_REQUIRED 表示后续采集与审核模块须暂存该行并创建待办，解析过程不写入目录。
+
+## B03 考试目录
+
+V4 初始化 184 条语言字典（JDK 21 两字母代码去除重复旧码）、六个考试品牌及首批类型。参考 [IELTS 官方类型说明](https://www.ielts.org/take-a-test/test-types) 与 [Goethe 官方考试规则](https://www.goethe.de/resources/files/pdf343/pruefungsordnung-2025.pdf#page=4)。IELTS Academic 与 IELTS General Training 不关联等级，Goethe-Zertifikat 关联 A1 至 C2。其余品牌仅预留字典。类型与等级通过 exam_type_level 多对多关联，允许复用同一等级 ID。
+
+- 匿名 GET `/api/v1/public/catalog` 获取可用的 languages、brands、types、levels。返回的字典不代表实际场次或采集范围。可用类型须满足品牌和语言均启用，且未配置等级或至少一个关联等级可用。
+- 两级管理员 GET `/api/v1/admin/catalog` 可查看全部字典。下表的管理路径均相对于该地址。
+- POST 创建不带 version。PUT 完整替换需带当前 version。缺失上级返回 404，重复名称或版本过期返回 409。写操作要求登录和 CSRF 令牌，操作日志与目录更新同事务提交。
+
+| 路径 | 方法与字段 |
+|---|---|
+| /languages/{id} | PUT names、enabled、version。语言代码固定。 |
+| /brands、/levels | POST name、enabled，PUT 追加 /{id} 并带 version。 |
+| /types | POST brandId、languageId、name、levelIds、enabled，PUT 追加 /{id} 并带 version。levelIds 为空数组表示不设等级。 |
+
+后续场次写入应调用 `CatalogService.validateSelection(typeId, levelId)` 核实类型和等级。分面数量在 B04 按真实场次计算。B03 不访问考试网站，不创建场次、来源或采集任务。
