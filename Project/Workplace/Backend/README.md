@@ -50,3 +50,19 @@
 普通管理员被禁用或密码被修改后，原会话在下次请求时被拒绝。超级管理员恢复密码时，在持有数据库配置的交互终端执行 `java -jar target/examtracker-0.1.0-SNAPSHOT.jar --reset-super-password`，按提示输入两次临时密码。此命令不监听 Web 端口。操作完成后重新登录改密。
 
 集成测试须使用独立测试库，提供上述初始化变量并保留相同的测试密码用于重复验证。禁止将测试指向已有业务库。
+
+## B03 地理目录
+
+V3 以 JDK 21 的 ISO 国家代码及中、英、德显示名称初始化 249 条地区字典。当地名称可补录，缺省按 D072 回退。字典的 enabled 控制地理选项可见性，不授权或触发采集。空库不生成城市、别名和考点。
+
+管理路径前缀为 `/api/v1/admin/geography`，两级管理员均可维护。公开只读路径前缀为 `/api/v1/public/geography`，只返回父级和自身均可用的记录，显示语言由 Accept-Language 确定。
+
+| 相对路径 | 方法与参数 |
+|---|---|
+| /countries | GET 全部地区。管理员 PUT /countries/{id} 可修改 names、enabled，保留标准代码。 |
+| /cities | GET 必传 countryId，可选 name 精确匹配名称或别名。管理员 POST 新增，PUT /cities/{id} 更新，字段 countryId、names、timezone、enabled。 |
+| /centers | GET 必传 cityId。管理员 POST 新增，PUT /centers/{id} 更新，字段 cityId、name、officialUrl（可空）、timezone、enabled。官网仅作为文字地址维护，不触发网络访问。 |
+| /cities/{cityId}/aliases | 管理端 GET 别名、POST 提交 name，DELETE /cities/{cityId}/aliases/{id} 删除。 |
+
+names 对象包含 zh、en、de、local，en 必填作为最终回退。时区使用 IANA 名称。POST 不提供 version，PUT 提交完整字段及当前 version，并发过期返回 409。已建城市和考点不能直接更换上级。
+地理解析入口为 GeographyService.resolve。只有调用方确认官方未公布城市时才可传 officiallyOmitted=true。REVIEW_REQUIRED 表示后续采集与审核模块须暂存该行并创建待办，解析过程不写入目录。
