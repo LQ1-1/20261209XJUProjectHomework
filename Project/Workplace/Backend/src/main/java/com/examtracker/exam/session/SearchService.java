@@ -45,7 +45,7 @@ class SearchService {
         var bySession = windows.stream().collect(Collectors.groupingBy(Registration::targetId));
         var originIds = new LinkedHashSet<>(ids);
         windows.forEach(w -> originIds.add(w.sessionId()));
-        var references = mapper.citations(List.copyOf(originIds)).stream()
+        var references = mapper.citations(List.copyOf(originIds), admin).stream()
                 .collect(Collectors.groupingBy(Citation::sessionId));
         Instant threshold = now.minus(mapper.reviewDays(), ChronoUnit.DAYS);
         var cards = new ArrayList<Card>();

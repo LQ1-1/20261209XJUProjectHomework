@@ -108,3 +108,37 @@ V4 初始化 184 条语言字典（JDK 21 两字母代码去除重复旧码）�
 - examFrom、examTo 与考试日期区间相交即可。registrationFrom、registrationTo 要求至少一个报名开始日落入区间。日期均为 YYYY-MM-DD，包含边界，可单独或组合使用。items 中每项包含 exam、完整 windows 和 sources。windows 的 matched 标识命中批次，inherited 标识继承批次。
 - sort 默认 EXAM_ASC，还支持 EXAM_DESC、REGISTRATION_ASC、REGISTRATION_DESC、UPDATED_DESC。报名排序按全部有效批次的最早已知日期，未知排最后。page 从 1 开始，size 可选 10、20（默认）、50、100。
 - scope 默认 CURRENT，公开查询默认显示正常及已改期场次，可显式传 statuses。考试结束日的当地次日零点起自动计为历史，查询时直接比较 archiveAt。HISTORY 仅查历史，ALL 同时查询当前与历史。freshness 取 FRESH、STALE 或 ARCHIVED。
+
+## B05 来源与授权
+
+后端启动时由 Flyway 自动应用 [V7 迁移](src/main/resources/db/migration/V7__source_configuration.sql)。已有 V6 基线的数据库直接启动新版后端即可，不要再次执行基线或手工导入 V7。迁移不会启用国家、创建采集计划数据或向外站发送请求。可用以下只读语句核对升级结果，版本 7 的 success 应为 1。
+
+```sql
+SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank;
+```
+
+### 管理接口
+
+两级管理员共用 `/api/v1/admin/sources`，沿用 B02 的会话与 CSRF。请求对象见 [SourceData.java](src/main/java/com/examtracker/datasource/SourceData.java)。组合和来源各自持有 version。出现 409 时重新读取当前配置，检查版本、授权、周期和在线验证结果。
+
+| 相对路径 | 用法 |
+|---|---|
+| GET、PUT /scopes | 列表或保存国家与考试类型组合。ScopeInput 首次省略 version，后续带组合版本。intervalDays 默认 7，最短 1 天，同时满足来源更严格的间隔。 |
+| GET /templates | 按 countryId 和 typeId 匹配可用模板。空列表时可新增自定义来源。 |
+| GET /template-updates | 列出可升级且未忽略的已发布模板。 |
+| GET、POST 根路径 | 按 scopeId 列出配置，或提交 Create 创建一份草稿。sourceUrl 是稳定的官方引用地址，requestUrl 是实际待审请求地址，含业务查询参数。 |
+| GET /{id} | 同时返回生效配置、草稿、模板默认值、权限依据、首审范围状态及当前版本。 |
+| PUT、DELETE /{id}/draft | 提交 Edit 保存完整草稿，或带查询参数 version 放弃草稿。每个来源在同一组合中仅有一份草稿。 |
+| POST /{id}/ignore | 提交 version 和 templateVersion，仅忽略指定升级提示。 |
+| POST /{id}/review | 提交 Review。逐项确认访问、提取、存储、对外展示，填写依据、限制、最小间隔天数与可选 UTC 到期时间。 |
+| POST /{id}/revoke | 提交 version，撤销授权、停用来源并清除测试凭据。 |
+| POST /{id}/publish | 提交 version。通过授权和在线测试检查后，事务内替换生效快照并登记验证范围。首次发布后仍须显式启用。 |
+| PATCH /{id} | 提交 version 和 enabled。启用前重新校验，停用不清除冷却记录。 |
+
+### 模板与发布边界
+
+- 经核实的 YAML 模板放在 `src/main/resources/templates/datasource/{品牌}/` 下。每份包含唯一 id、正整数 version、国家代码 countries、考试类型名称 examTypes 和 defaults。结构参考[仅测试使用的模板](src/test/resources/templates/datasource/test/fixture.yaml)。生产模板待 B10 核实，目录为空时不预置任何授权。
+- 草稿指定 templateId 和 templateVersion 时，custom 按字段覆盖模板，rules 按键合并。custom 为空恢复该版本默认值。不选模板时 custom 直接提供完整请求地址、国家过滤规则、解析格式、映射规则、日期格式及可选时区。启动只比较版本。查看新版默认值后，管理员可保留现有配置、忽略、恢复默认或将覆盖项随新版保存为草稿。
+- 修改名称或备注保持测试结果。修改解析规则、时区或日期格式要重测，修改请求地址、参数或国家过滤还要重审。权限收紧可立即暂停同一目标。组合停用会隐藏对应场次，重新启用后需更新核验。普通人工引用独立于采集授权。
+- [SourceService](src/main/java/com/examtracker/datasource/SourceService.java) 的 onlineTest、completeOnlineTest、active 仅供后端调用。B06 仍须在请求前复核授权，执行目标地址校验及冷却预占，B07 负责解析。当前未提供外站访问、样本解析或通过 HTTP 写入测试结果的能力。未取得真实在线验证时无法发布。隔离测试通过内部接口验证状态流转。
+- 明确无记录进入 PENDING_FIRST_RECORD，首次有效记录进入 PENDING_REVIEW。B08 审核通过前自动场次不会出现在公开查询。自动来源引用必须关联相同来源、国家和生效配置哈希的已批准 verification_id。
