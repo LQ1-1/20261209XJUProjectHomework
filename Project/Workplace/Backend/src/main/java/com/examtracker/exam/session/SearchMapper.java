@@ -42,13 +42,14 @@ interface SearchMapper {
     @Select("""
         <script>
         SELECT c.session_id, d.source_url, c.last_verified_at
-        FROM exam_session_source c JOIN data_source d ON d.id=c.source_id
+        FROM <choose><when test="admin">exam_session_source</when><otherwise>public_citation</otherwise></choose> c
+        JOIN data_source d ON d.id=c.source_id
         WHERE c.session_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY c.session_id,c.source_id
         </script>
         """)
-    List<Citation> citations(@Param("ids") List<Long> ids);
+    List<Citation> citations(@Param("ids") List<Long> ids, @Param("admin") boolean admin);
 
     @Select("SELECT CAST(setting_value AS UNSIGNED) FROM system_setting WHERE setting_key='review.manual_interval_days'")
     long reviewDays();

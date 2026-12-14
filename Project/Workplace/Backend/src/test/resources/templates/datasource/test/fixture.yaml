@@ -1,0 +1,13 @@
+id: fixture
+version: 2
+countries: [DE]
+examTypes: [IELTS Academic]
+defaults:
+  requestUrl: https://example.org/schedule?country=DE
+  countryFilter: DE
+  format: HTML
+  datePattern: uuuu-MM-dd
+  timezone: Europe/Berlin
+  rules:
+    rows: .schedule
+    date: time
