@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowUpDown, ChevronDown, ExternalLink, Info, RefreshCw, SlidersHorizontal, X } from '@lucide/vue'
+import { ArrowUpDown, ChevronDown, Info, RefreshCw, SlidersHorizontal, X } from '@lucide/vue'
 import Toolbar from './shared/Toolbar.vue'
 import BannerArt from './shared/BannerArt.vue'
 import CalendarArt from './shared/CalendarArt.vue'
-import { displayDate } from './shared/dates'
-import type { Locale } from './shared/preferences'
+import ExamCard from './public/exams/ExamCard.vue'
+import ResultPages from './public/exams/ResultPages.vue'
 import FilterPanel from './public/FilterPanel.vue'
 import { useSchedule } from './public/schedule'
 import { useDirectory } from './public/filters/directory'
-import { dimensions, emptyFilters, filterParams, scopes, sizes, sorts } from './public/filters/query'
+import { dimensions, emptyFilters, filterParams, scopes, sorts } from './public/filters/query'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const drawer = ref<HTMLDialogElement>()
 const editing = ref(false)
 const { options, failed, retry: retryDirectory } = useDirectory()
@@ -21,10 +21,12 @@ const sort = computed({
   get: () => query.value.sort,
   set: sort => update({ sort }),
 })
-const size = computed({
-  get: () => query.value.size,
-  set: size => update({ size }),
-})
+const results = ref<HTMLElement>()
+function paginate(changes: { page: number } | { size: typeof query.value.size }) {
+  update(changes)
+  results.value?.focus({ preventScroll: true })
+  results.value?.scrollIntoView({ block: 'start' })
+}
 const media = window.matchMedia('(max-width: 980px)')
 const compact = ref(media.matches)
 function resize() {
@@ -51,13 +53,6 @@ function openFilters() {
 function reset() {
   update({ filters: emptyFilters(), scope: 'CURRENT' })
 }
-function date(value: string) {
-  return displayDate(value, locale.value as Locale)
-}
-function place(key: 'countryIds' | 'cityIds', id: number, fallback: string) {
-  const item = options.value[key].find(o => o.id === String(id))
-  return item ? [item.name, item.local].filter(Boolean).join(' · ') : fallback
-}
 </script>
 
 <template>
@@ -80,7 +75,7 @@ function place(key: 'countryIds' | 'cityIds', id: number, fallback: string) {
           :pending="state === 'loading'" :changed="draftChanged" @edit="draft = $event" :failed="failed" drawer @retry="retryDirectory"
           @close="drawer?.close()" @apply="update({ filters: draft }); drawer?.close()" />
       </dialog>
-      <section class="results" :aria-label="t('title')">
+      <section ref="results" class="results" tabindex="-1" :aria-busy="state === 'loading'" :aria-label="t('title')">
         <div class="result-bar">
           <div class="scopes">
             <button v-for="key in scopes" :key="key" :aria-pressed="query.scope === key" @click="update({ scope: key })">
@@ -123,32 +118,10 @@ function place(key: 'countryIds' | 'cityIds', id: number, fallback: string) {
           </template>
         </div>
         <template v-else>
-          <article v-for="{ exam, sources, freshness } in result.items" :key="exam.id">
-            <strong>{{ exam.status === 'POSTPONED' ? t('unknown') : date(exam.examDateStart) }}
-              <template v-if="exam.examDateEnd && exam.status !== 'POSTPONED'">– {{ date(exam.examDateEnd) }}</template>
-            </strong>
-            <h2>{{ exam.examName }} {{ exam.level }}</h2>
-            <p>{{ [place('countryIds', exam.countryId, exam.country),
-              exam.cityId ? place('cityIds', exam.cityId, exam.city ?? '') : t('cityUnknown'), exam.center].filter(Boolean).join(' · ') }}</p>
-            <p>{{ t('status.' + exam.status) }} · {{ t('registrationDate') }} · {{ exam.earliest ? date(exam.earliest) : t('unknown') }}</p>
-            <p v-if="freshness === 'STALE'">{{ t('stale') }}</p>
-            <template v-for="source in sources" :key="source.url">
-              <a v-if="/^https?:\/\//i.test(source.url)" :href="source.url" target="_blank" rel="noopener noreferrer">
-                {{ t('source') }} <ExternalLink :size="15" />
-              </a>
-            </template>
-          </article>
+          <ExamCard v-for="card in result.items" :key="card.exam.id" :card="card" :directory="options" />
         </template>
-        <div v-if="result && (query.page > 1 || result.total > 0)" class="row pages">
-          <label>{{ t('pageSize') }}
-            <select v-model="size" :aria-label="t('pageSize')">
-              <option v-for="n in sizes" :key="n" :value="n">{{ n }}</option>
-            </select>
-          </label>
-          <button :disabled="query.page === 1" @click="update({ page: query.page - 1 })">{{ t('previous') }}</button>
-          {{ query.page }}
-          <button :disabled="query.page * query.size >= result.total" @click="update({ page: query.page + 1 })">{{ t('next') }}</button>
-        </div>
+        <ResultPages v-if="result && result.total > 0" :total="result.total" :page="query.page"
+          :size="query.size" @page="paginate({ page: $event })" @size="paginate({ size: $event })" />
       </section>
     </div>
   </main>

@@ -33,5 +33,23 @@ export default {
   directoryError: '部分筛选选项加载失败。',
   retry: '重新加载', unknown: '暂未公布', source: '官方来源',
   previous: '上一页', next: '下一页', stale: '信息可能已过期',
+  pagination: '场次分页', pageNumber: '第 {n} 页',
+  earliest: '最早报名日期', originalDate: '原考试日期', datePending: '新日期待定',
+  batchCount: '{count} 个批次', details: '查看详情', collapse: '收起详情', windows: '报名批次',
+  registrationNote: '请向考试机构核对各批次的报名资格。报名开始不代表仍有考位。',
+  historicalNote: '以下报名信息仅供查阅。', noWindows: '暂未公布报名批次。',
+  matched: '日期命中', inherited: '沿用上级安排',
+  addressUnknown: '报名地址暂未公布', zoneUnknown: '时区未注明',
+  registrationSite: '官方报名入口', unavailableLink: '链接不可用',
+  opening: {
+    FIXED_DATE: '日期未知', NOT_ANNOUNCED: '暂未公布', ROLLING: '滚动报名',
+    ALREADY_OPEN: '核验时已开放', CONTACT_CENTER: '请联系考试中心', UNKNOWN: '开放时间未知',
+  },
+  method: {
+    ONLINE: '在线报名', EMAIL: '邮件报名', PHONE: '电话报名', IN_PERSON: '现场报名',
+    POSTAL: '邮寄报名', OTHER: '其他报名方式', UNKNOWN: '报名方式未知',
+  },
+  fresh: '已核验', partlyStale: '部分来源可能已过期', pending: '待核验',
+  archived: '已归档', noSources: '暂无来源信息', verified: '最近核验',
   notice: '实际考试安排及报名要求以考试机构公布的信息为准。',
 } satisfies typeof en
