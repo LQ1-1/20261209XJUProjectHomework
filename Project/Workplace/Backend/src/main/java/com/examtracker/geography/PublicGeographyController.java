@@ -22,6 +22,11 @@ class PublicGeographyController {
 
     record Center(long id, String name, String timezone) {}
 
+    @GetMapping("/filters")
+    GeographyService.Filters filters() {
+        return geography.publicFilters();
+    }
+
     @GetMapping("/countries")
     List<Location> countries(Locale locale) {
         return geography.countries(true).stream().map(place -> Location.from(place, locale)).toList();

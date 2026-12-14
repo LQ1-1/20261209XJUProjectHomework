@@ -73,6 +73,33 @@ class GeographyTest {
     }
 
     @Test
+    void filterDirectoryReturnsSearchNamesAndOnlyEnabledBranches() throws Exception {
+        var city = create(munich);
+        geo.addAlias(city.id(), "Muenchen", actor);
+        geo.saveCenter(null, new CenterInput(city.id(), "Open", "https://example.org",
+                "Europe/Berlin", true, null), actor);
+        geo.saveCenter(null, new CenterInput(city.id(), "Closed", null,
+                "Europe/Berlin", false, null), actor);
+        var other = geo.saveCity(null, new CityInput(de.id(), new Names(null, "Other", null, null),
+                "Europe/Berlin", false, null), actor);
+        geo.saveCenter(null, new CenterInput(other.id(), "Hidden", null, "Europe/Berlin", true, null), actor);
+
+        String url = "/api/v1/public/geography/filters";
+        mvc.perform(get(url)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries.length()").value(249))
+                .andExpect(jsonPath("$.cities.length()").value(1))
+                .andExpect(jsonPath("$.cities[0].countryId").value(de.id()))
+                .andExpect(jsonPath("$.cities[0].names.zh").value("慕尼黑"))
+                .andExpect(jsonPath("$.cities[0].aliases[0]").value("Muenchen"))
+                .andExpect(jsonPath("$.centers.length()").value(1))
+                .andExpect(jsonPath("$.centers[0].cityId").value(city.id()))
+                .andExpect(jsonPath("$.centers[0].officialUrl").doesNotExist());
+        geo.updateCountry(de.id(), new CountryInput(de.names(), false, de.version()), actor);
+        mvc.perform(get(url)).andExpect(jsonPath("$.countries.length()").value(248))
+                .andExpect(jsonPath("$.cities").isEmpty()).andExpect(jsonPath("$.centers").isEmpty());
+    }
+
+    @Test
     void publicReadHonorsLocaleAndParentAvailability() throws Exception {
         var city = create(munich);
         var center = geo.saveCenter(null, new CenterInput(city.id(), "Center", null, "Europe/Berlin", true, null), actor);

@@ -15,6 +15,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.examtracker.common.directory.DirectoryWriter.required;
 import static com.examtracker.common.directory.Names.clean;
@@ -48,6 +49,34 @@ public class GeographyService {
         return countries.selectList(Wrappers.<Country>lambdaQuery()
                 .eq(activeOnly, Country::isEnabled, true).orderByAsc(Country::getCode))
                 .stream().map(this::place).toList();
+    }
+
+    public record FilterCountry(long id, String code, Names names) {}
+    public record FilterCity(long id, long countryId, Names names, List<String> aliases) {}
+    public record FilterCenter(long id, long cityId, String name) {}
+    public record Filters(List<FilterCountry> countries, List<FilterCity> cities, List<FilterCenter> centers) {}
+
+    // Resolve all selectable labels in one read transaction, including deep links without a parent filter.
+    public Filters publicFilters() {
+        var regions = countries(true).stream()
+                .map(c -> new FilterCountry(c.id(), c.code(), c.names())).toList();
+        if (regions.isEmpty()) return new Filters(regions, List.of(), List.of());
+        var places = cities.selectList(Wrappers.<City>lambdaQuery().eq(City::isEnabled, true)
+                .in(City::getCountryId, regions.stream().map(FilterCountry::id).toList())
+                .orderByAsc(City::getId));
+        if (places.isEmpty()) return new Filters(regions, List.of(), List.of());
+        var ids = places.stream().map(City::getId).toList();
+        var byCity = aliases.selectList(Wrappers.<CityAlias>lambdaQuery()
+                .in(CityAlias::getCityId, ids).orderByAsc(CityAlias::getId)).stream()
+                .collect(Collectors.groupingBy(CityAlias::getCityId,
+                        Collectors.mapping(CityAlias::getAliasName, Collectors.toList())));
+        var cityOptions = places.stream().map(c -> new FilterCity(c.getId(), c.getCountryId(),
+                c.names(), byCity.getOrDefault(c.getId(), List.of()))).toList();
+        var centerOptions = centers.selectList(Wrappers.<ExamCenter>lambdaQuery()
+                .eq(ExamCenter::isEnabled, true).in(ExamCenter::getCityId, ids)
+                .orderByAsc(ExamCenter::getId)).stream()
+                .map(c -> new FilterCenter(c.getId(), c.getCityId(), c.getCenterName())).toList();
+        return new Filters(regions, cityOptions, centerOptions);
     }
 
     public List<Place> cities(long countryId, String name, boolean activeOnly) {
