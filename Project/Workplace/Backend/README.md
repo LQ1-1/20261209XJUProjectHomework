@@ -30,6 +30,14 @@
 - 本地运行使用 `./mvnw spring-boot:run`。Flyway 负责表结构与系统参数，默认无启用国家或采集任务。
 - 仅在专用空测试库上设置 `EXAMTRACKER_TEST_DB=true` 后执行 `./mvnw clean verify`。集成测试会执行迁移，验证 MySQL 会话时区、默认配置及重复迁移。未显式启用时跳过数据库测试。
 
+### 仅限已手工导入 V1–V6 的本地库
+
+全新空库直接启动后端，由 Flyway 执行迁移。若已在本机 `examtracker` 库手工完整执行过 V1–V6，且没有 `flyway_schema_history`，先备份并停止后端，再用 MySQL 客户端在同一连接里完整执行 [baseline-flyway-v6.sql](scripts/baseline-flyway-v6.sql)。脚本位于自动迁移目录之外。
+
+- 成功时历史表中有一条 `version=6`、`type=BASELINE`、`success=1` 的记录。后续直接启动后端，Flyway 从高于 V6 的迁移继续。
+- `SKIPPED_HISTORY_EXISTS` 表示历史表已存在，脚本未修改它。若历史有异常，请先检查原记录。
+- `STOP_CHECK_V1_TO_V6` 表示检查未通过，未建立基线。核对导入的版本及结果。脚本检查表与视图的列名、顺序和基础数据数量，不能证明所有字段类型、约束及数据内容一致。自行改过结构的库应先对照原始迁移核实。
+
 ## B02 管理员与会话
 
 首次启动还需通过环境变量提供 `SUPER_ADMIN_USERNAME` 和 `SUPER_ADMIN_PASSWORD`。初始用户名限 1–64 位英文字母、数字、点、下划线或短横线。密码暂定至少 12 个字符且 UTF-8 编码不超过 72 字节。已存在超级管理员时不覆盖，初始化完成后可移除这两个变量。运行期间仍须提供数据库连接变量。
@@ -55,10 +63,11 @@
 
 V3 以 JDK 21 的 ISO 国家代码及中、英、德显示名称初始化 249 条地区字典。当地名称可补录，缺省按 D072 回退。字典的 enabled 控制地理选项可见性，不授权或触发采集。空库不生成城市、别名和考点。
 
-管理路径前缀为 `/api/v1/admin/geography`，两级管理员均可维护。公开只读路径前缀为 `/api/v1/public/geography`，只返回父级和自身均可用的记录，显示语言由 Accept-Language 确定。
+管理路径前缀为 `/api/v1/admin/geography`，两级管理员均可维护。公开只读路径前缀为 `/api/v1/public/geography`，只返回父级和自身均可用的记录，单独查询国家或城市时，显示语言由 Accept-Language 确定。
 
 | 相对路径 | 方法与参数 |
 |---|---|
+| /filters | 仅公开 GET，返回 countries、cities、centers。国家和城市提供 names，城市附 countryId、aliases，中心附 cityId 和官方名称。支持无父级条件的多选和别名检索，不包含管理字段。|
 | /countries | GET 全部地区。管理员 PUT /countries/{id} 可修改 names、enabled，保留标准代码。 |
 | /cities | GET 必传 countryId，可选 name 精确匹配名称或别名。管理员 POST 新增，PUT /cities/{id} 更新，字段 countryId、names、timezone、enabled。 |
 | /centers | GET 必传 cityId。管理员 POST 新增，PUT /centers/{id} 更新，字段 cityId、name、officialUrl（可空）、timezone、enabled。官网仅作为文字地址维护，不触发网络访问。 |
