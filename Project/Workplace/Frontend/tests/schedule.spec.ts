@@ -138,8 +138,10 @@ test('published dates and official links survive a language switch without stora
           id: 1, examName: 'Test exam', status: 'SCHEDULED', countryId: 1, country: 'DE',
           examDateStart: '2027-03-20', examDateEnd: '2027-03-21', earliest: '2027-01-01',
         },
-        freshness: 'STALE',
-        sources: [{ url: 'https://example.org/exam' }, { url: 'data:text/plain,invalid' }],
+        archived: false, freshness: 'STALE', windows: [],
+        sources: ['https://example.org/exam', 'data:text/plain,invalid'].map(url => ({
+          url, stale: true, lastVerifiedAt: '2026-01-10T08:00:00Z',
+        })),
       }],
     } })
   })
@@ -147,6 +149,8 @@ test('published dates and official links survive a language switch without stora
   const card = page.getByRole('article')
   await expect(card).toContainText('20 Mar 2027 – 21 Mar 2027')
   await expect(card).toContainText('1 Jan 2027')
+  await card.getByRole('button', { name: /Details/ }).click()
+  await expect(card).toContainText('No registration details have been published.')
   await expect(card.getByRole('link')).toHaveCount(1)
   await expect(card.getByRole('link')).toHaveAttribute('href', 'https://example.org/exam')
   await page.getByLabel('Language', { exact: true }).selectOption('zh-CN')
@@ -232,7 +236,7 @@ test('changing date filters and sort resets pagination, page-size preference res
       items: [{ exam: {
         id: 1, examName: 'Test exam', status: 'SCHEDULED', countryId: 5, country: 'CN',
         cityId: 9, city: 'Beijing', examDateStart: '2027-03-20', earliest: null,
-      }, sources: [] }],
+      }, archived: false, freshness: 'FRESH', windows: [], sources: [] }],
     } })
   })
   await page.goto('/?page=2&size=20')

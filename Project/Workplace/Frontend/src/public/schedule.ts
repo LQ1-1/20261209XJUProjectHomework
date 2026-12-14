@@ -1,16 +1,11 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { load, save } from '../shared/preferences'
 import { filterParams, invalidRange, matchingFacets, parseQuery, queryString, type Facets, type Filters, type Query } from './filters/query'
+import type { SessionCard } from './exams/model'
 
-interface Exam {
-  id: number; examName: string; level: string | null; country: string; countryId: number
-  cityId: number | null; city: string | null; center: string | null
-  examDateStart: string; examDateEnd: string | null
-  earliest: string | null; status: 'SCHEDULED' | 'RESCHEDULED' | 'CANCELLED' | 'POSTPONED'
-}
 interface Schedule {
   total: number; size: number; page: number; facets: Facets
-  items: { exam: Exam; freshness: string; sources: { url: string }[] }[]
+  items: SessionCard[]
 }
 
 export async function read<T>(path: string, signal: AbortSignal): Promise<T> {
