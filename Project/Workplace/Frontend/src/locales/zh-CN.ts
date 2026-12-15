@@ -1,9 +1,10 @@
+import ops from './operations-zh'
 import src from './sources-zh'
 import admin from './admin-zh'
 import type en from './en'
 
 export default {
-  admin, src,
+  admin, src, ops,
   title: '考试日程',
   intro: '按日期和地点查找语言考试，了解各场次的报名开始时间。',
   language: '语言', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色',

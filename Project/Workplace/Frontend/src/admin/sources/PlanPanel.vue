@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RefreshCw } from '@lucide/vue'
 import { api } from '../access/session'
 import { message, useAction } from '../requests'
+import { useDisplayZone } from '../time'
 import { adminTime } from '../../shared/dates'
 import Feedback from '../Feedback.vue'
 import Editor from '../Editor.vue'
@@ -125,6 +126,7 @@ function submit() {
     }
   })
 }
+const { zone: displayZone } = useDisplayZone()
 </script>
 
 <template>
@@ -153,7 +155,7 @@ function submit() {
       <SnapshotInfo :label="t('src.draft')" :config="plan.draft" :grant="plan.draftPermission" :reason="draftReason" />
     </div>
     <details v-if="plan.draft">
-      <summary>{{ t('src.diff') }} · #{{ plan.draftBy }} · {{ plan.draftAt && adminTime(plan.draftAt) }} Asia/Shanghai</summary>
+      <summary>{{ t('src.diff') }} · #{{ plan.draftBy }} · {{ plan.draftAt && adminTime(plan.draftAt, displayZone) }} {{ displayZone }}</summary>
       <Changes :before="plan.live?.settings" :after="plan.draft.settings" />
     </details>
     <div class="actions">

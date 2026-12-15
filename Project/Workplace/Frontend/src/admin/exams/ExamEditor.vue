@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import LocalField from './LocalField.vue'
 import { Plus, X } from '@lucide/vue'
 import { statuses } from '../../public/filters/query'
+import { useDisplayZone } from '../time'
 import { adminTime } from '../../shared/dates'
 import { display, type Catalog, type Center, type Place } from '../catalog/model'
 import { api } from '../access/session'
@@ -11,13 +12,17 @@ import { useAction, useRead } from '../requests'
 import Editor from '../Editor.vue'
 import Feedback from '../Feedback.vue'
 import Windows from './Windows.vue'
-import { emptyExam, payload, validate, type Detail, type Revision } from './model'
+import { emptyExam, payload, validate, type Detail, type Correction, type Revision } from './model'
 
-const props = defineProps<{ detail?: Detail }>()
+const props = defineProps<{
+  detail?: Detail
+  correction?: Correction
+}>()
+const fromBatch = props.correction?.fromBatch
 const emit = defineEmits<{ close: []; saved: [id: number] }>()
 const { t, locale } = useI18n()
 const { busy, error, run } = useAction()
-const form = ref(props.detail ? structuredClone(props.detail.data) : emptyExam())
+const form = ref(props.correction?.initial ?? (props.detail ? structuredClone(props.detail.data) : emptyExam()))
 const catalog = useRead<Catalog>(() => 'catalog')
 const countries = useRead<Place[]>(() => 'geography/countries')
 const cities = useRead<Place[]>(() => form.value.countryId ? 'geography/cities?countryId=' + form.value.countryId : undefined)
@@ -29,7 +34,7 @@ const zone = computed(() => centers.data.value?.find(c => c.id === form.value.ce
   cities.data.value?.find(c => c.id === form.value.cityId)?.timezone)
 const showHistory = ref(false)
 const history = useRead<Revision[]>(() => showHistory.value && props.detail ? 'exams/' + props.detail.id + '/history' : undefined)
-const displayZone = ref('Asia/Shanghai')
+const { zone: displayZone, options } = useDisplayZone()
 function snapshot(raw: string) {
   try { return JSON.stringify(JSON.parse(raw), null, 2) } catch { return raw }
 }
@@ -38,10 +43,18 @@ function submit() {
     error.value = 'failed'
     return
   }
+  if (props.correction?.unknownCity && !form.value.cityId) {
+    error.value = 'unknownCity'
+    return
+  }
   const body = payload(form.value)
   error.value = validate(body, props.detail?.data)
   if (error.value) return
   run(async () => {
+    if (props.correction) {
+      await props.correction.submit(body)
+      return
+    }
     const saved = await api<Detail>(props.detail ? 'exams/' + props.detail.id : 'exams', props.detail ? 'PUT' : 'POST', body)
     emit('saved', saved.id)
   })
@@ -49,8 +62,10 @@ function submit() {
 </script>
 
 <template>
-  <Editor :title="detail ? t('admin.edit') + ' #' + detail.id : t('admin.newExam')" wide
+  <Editor :action="correction ? t('ops.correct') : undefined"
+    :title="correction ? t('ops.correct') : detail ? t('admin.edit') + ' #' + detail.id : t('admin.newExam')" wide
     :busy="busy || directories.some(d => d.pending.value)" :error="error" @close="emit('close')" @save="submit">
+    <slot />
     <Feedback v-for="(resource, i) in directories" :key="i" :error="resource.error.value" :retry="resource.reload" />
     <template v-if="detail">
       <div class="row">
@@ -59,7 +74,7 @@ function submit() {
       </div>
       <section v-if="showHistory">
         <label>{{ t('admin.displayZone') }}
-          <select v-model="displayZone"><option>Asia/Shanghai</option><option>UTC</option></select>
+          <select v-model="displayZone"><option v-for="name in options" :key="name">{{ name }}</option></select>
         </label>
         <Feedback :error="history.error.value" :pending="history.pending.value" :retry="history.reload" />
         <details v-for="r in history.data.value" :key="r.version">
@@ -70,7 +85,7 @@ function submit() {
     </template>
     <div class="fields">
       <label>{{ t('typeIds') }}
-        <select required v-model="form.typeId" :disabled="!!detail" @change="form.levelId = null">
+        <select required v-model="form.typeId" :disabled="!!detail || fromBatch" @change="form.levelId = null">
           <option disabled :value="null">{{ t('admin.choose') }}</option>
           <option v-for="row in catalog.data.value?.types" :value="row.id" :key="row.id"
             :disabled="!row.enabled || !catalog.data.value?.brands.find(b => b.id === row.brandId)?.enabled ||
@@ -84,15 +99,16 @@ function submit() {
         </select>
       </label>
       <label>{{ t('countryIds') }}
-        <select required v-model="form.countryId" :disabled="!!detail" @change="form.cityId = form.centerId = form.parentSessionId = null">
+        <select required v-model="form.countryId" :disabled="!!detail || fromBatch" @change="form.cityId = form.centerId = form.parentSessionId = null">
           <option disabled :value="null">{{ t('admin.choose') }}</option>
           <option v-for="row in countries.data.value" :key="row.id" :value="row.id" :disabled="!row.enabled">{{ display(row, locale) }}</option>
         </select>
       </label>
+      <p v-if="correction?.unknownCity">{{ t('admin.unknownCity') }}</p>
       <label>{{ t('cityIds') }}
         <select v-model="form.cityId" :disabled="!form.countryId"
           @change="form.centerId = null; form.timezone = null; if (!form.cityId) form.parentSessionId = null">
-          <option :value="null" :disabled="!!detail?.data.parentSessionId">{{ t('admin.national') }}</option>
+          <option :value="null" :disabled="!!detail?.data.parentSessionId || correction?.unknownCity">{{ t('admin.national') }}</option>
           <option v-for="row in cities.data.value" :key="row.id" :value="row.id" :disabled="!row.enabled">{{ display(row, locale) }}</option>
         </select>
       </label>
@@ -117,17 +133,17 @@ function submit() {
     </div>
     <div class="row">
       <h2>{{ t('source') }}</h2>
-      <button type="button" :disabled="form.sourceUrls.length >= 50" @click="form.sourceUrls.push('')">
+      <button v-if="!fromBatch" type="button" :disabled="form.sourceUrls.length >= 50" @click="form.sourceUrls.push('')">
         <Plus :size="16" />{{ t('admin.addSource') }}
       </button>
     </div>
     <div v-for="(_, i) in form.sourceUrls" :key="i" class="row">
-      <input v-model.trim="form.sourceUrls[i]" :aria-label="t('source') + ' ' + (i+1)" type="url" required maxlength="1024" placeholder="https://">
+      <input v-model.trim="form.sourceUrls[i]" :readonly="fromBatch" :aria-label="t('source') + ' ' + (i+1)" type="url" required maxlength="1024" placeholder="https://">
       <button v-if="form.sourceUrls.length > 1" type="button" :aria-label="t('admin.remove') + ' ' + (i+1)"
         @click="form.sourceUrls.splice(i, 1)"><X :size="18" /></button>
     </div>
-    <Windows v-model="form.windows" />
-    <label><input type="checkbox" v-model="form.published">{{ t('admin.publish') }}</label>
-    <p>{{ t('admin.verify') }}</p>
+    <Windows v-model="form.windows" :from-batch="fromBatch" />
+    <label><input type="checkbox" v-model="form.published" :disabled="fromBatch">{{ t('admin.publish') }}</label>
+    <p>{{ t(fromBatch ? 'ops.batchCorrection' : 'admin.verify') }}</p>
   </Editor>
 </template>

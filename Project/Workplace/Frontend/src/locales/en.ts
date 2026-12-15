@@ -1,7 +1,8 @@
+import ops from './operations-en'
 import src from './sources-en'
 import admin from './admin-en'
 export default {
-  admin, src,
+  admin, src, ops,
   title: 'Exam schedule',
   intro: 'Find language exams by date and location, and see when registration opens.',
   language: 'Language', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark',

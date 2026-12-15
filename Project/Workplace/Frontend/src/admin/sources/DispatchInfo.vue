@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDisplayZone } from '../time'
 import { adminTime } from '../../shared/dates'
 import { remaining, type Dispatch } from './model'
 
 defineProps<{ status: Dispatch; now: number }>()
 const { t } = useI18n()
-const zone = ref('Asia/Shanghai')
+const { zone, options } = useDisplayZone()
 const stamp = (value?: string | null) => value ? adminTime(value, zone.value) : '—'
 const targets = ['collection', 'onlineTest'] as const
 </script>
@@ -16,7 +16,7 @@ const targets = ['collection', 'onlineTest'] as const
     <div class="row">
       <h2>{{ t('src.schedule') }}</h2>
       <label>{{ t('admin.displayZone') }}
-        <select v-model="zone"><option>Asia/Shanghai</option><option>UTC</option></select>
+        <select v-model="zone"><option v-for="name in options" :key="name">{{ name }}</option></select>
       </label>
     </div>
     <div>
