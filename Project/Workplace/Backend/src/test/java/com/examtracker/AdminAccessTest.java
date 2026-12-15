@@ -85,9 +85,49 @@ class AdminAccessTest {
         mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
         session = login(admin.username(), replacement);
         mvc.perform(get("/api/v1/admin/accounts").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/dashboard").session(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/logs").session(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/settings/retention").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/settings/retention/cleanup").with(csrf()).session(session))
+                .andExpect(status().isForbidden());
         accounts.setEnabled(owner, admin.id(), admin.version() + 1, false);
         mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/auth/login").with(csrf()).param("username", admin.username())
                 .param("password", replacement)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void authenticationEventsDoNotExposeSubmittedValuesAndSettingsAreVersioned() throws Exception {
+        var owner = mapper.superAdmin();
+        var url = "/api/v1/admin/settings/retention";
+        String marker = UUID.randomUUID().toString();
+        var failedSession = new MockHttpSession(context.getServletContext(),UUID.randomUUID().toString());
+        mvc.perform(get("/api/v1/admin/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/auth/login").session(failedSession).with(csrf()).param("username",marker)
+                .param("password",marker)).andExpect(status().isUnauthorized());
+        var session = login(owner.getUsername(),System.getenv("SUPER_ADMIN_PASSWORD"));
+        var failed = mvc.perform(get("/api/v1/admin/logs").session(session)
+                .param("category","LOGIN").param("status","FAILED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].action").value("LOGIN"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(failed).doesNotContain(marker,failedSession.getId());
+        mvc.perform(get("/api/v1/admin/logs").session(session).param("size","0")).andExpect(status().isBadRequest());
+        var policy = mvc.perform(get(url).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.manualIntervalDays").value(30)).andReturn().getResponse().getContentAsString();
+        mvc.perform(put(url).session(session).contentType("application/json").content(policy))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url).session(session).with(csrf()).contentType("application/json")
+                .content(policy.replace("Asia/Shanghai","invalid")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(url).session(session).with(csrf()).contentType("application/json")
+                .content(policy.replace("Asia/Shanghai","Europe/Berlin")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.scheduleZone").value("Europe/Berlin"));
+        mvc.perform(put(url).session(session).with(csrf()).contentType("application/json").content(policy))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/auth/logout").session(session).with(csrf())).andExpect(status().isNoContent());
+        var next = login(owner.getUsername(),System.getenv("SUPER_ADMIN_PASSWORD"));
+        mvc.perform(get("/api/v1/admin/logs").session(next).param("category","LOGIN")
+                .param("actorId",owner.getId().toString()).param("action","LOGOUT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("SUCCESS"));
     }
 }

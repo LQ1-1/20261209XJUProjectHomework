@@ -40,16 +40,21 @@ public class ReviewService {
         return db.list(state,kind,size,(page-1L)*size);
     }
 
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
     public Preview preview(long id) {
         var task = required(db.get(id));
         var current = task.sessionId() == null ? null : sessions.get(task.sessionId());
-        if (task.batchId() == null) return new Preview(task,null,List.of(),current,List.of());
-        var batch = required(db.batch(required(db.taskId(task.batchId()))));
+        if (task.batchId() == null) return new Preview(task,null,List.of(),current,List.of(),false);
+        var taskId = db.taskId(task.batchId());
+        var batch = taskId == null ? null : db.batch(taskId);
+        if (batch == null && task.status()!=State.PENDING)
+            return new Preview(task,null,List.of(),current,List.of(),true);
+        required(batch);
         var rows = rows(batch);
         if (task.stagingId() != null) rows = rows.stream().filter(r -> r.id() == task.stagingId()).toList();
         var missing = task.kind() == Kind.BULK_MISSING ? publication.analyze(batch,rows).missing().stream()
                 .map(Citation::sessionId).toList() : List.<Long>of();
-        return new Preview(task,batch,rows,current,missing);
+        return new Preview(task,batch,rows,current,missing,false);
     }
 
     // Called only after B06 has committed SUCCESS. The batch is the durable work item.
@@ -59,13 +64,13 @@ public class ReviewService {
         if (b == null || !"NEW".equals(b.handling())) return;
         lock(b);
         if (!"APPROVED".equals(b.state()) && db.newer(b)) {
-            db.handle(b.id(),"SUPERSEDED");
+            db.handle(b.id(),"SUPERSEDED",clock.instant());
             return;
         }
         var rows = rows(b);
         if (!"APPROVED".equals(b.state())) {
             if (b.valid() == 0) {
-                db.handle(b.id(),"REJECTED");
+                db.handle(b.id(),"REJECTED",clock.instant());
                 return;
             }
             db.verification(b.verificationId(),"PENDING_REVIEW",null);
@@ -79,26 +84,26 @@ public class ReviewService {
         }
         supersede(b,Kind.BULK_MISSING);
         publication.apply(b,analysis,b.timezone(),null);
-        db.handle(b.id(),"APPLIED");
+        db.handle(b.id(),"APPLIED",clock.instant());
     }
 
     private void hold(Batch b, Kind kind, List<Row> rows, String reason) {
         var key = queue.key(kind,b.verificationId(),null);
         var pending = db.pending(key);
-        if (pending != null) db.handle(db.get(pending).batchId(),"SUPERSEDED");
+        if (pending != null) db.handle(db.get(pending).batchId(),"SUPERSEDED",clock.instant());
         var hash = queue.digest(reason,rows.stream().map(Row::data).toList());
         if (Boolean.TRUE.equals(db.rejected(key,hash))) {
-            db.handle(b.id(),"REJECTED");
+            db.handle(b.id(),"REJECTED",clock.instant());
             return;
         }
-        db.handle(b.id(),"WAITING");
+        db.handle(b.id(),"WAITING",clock.instant());
         db.queue(new NewTask(kind,key,hash,b.verificationId(),b.id(),null,null,b.version()+1,reason),clock.instant());
     }
 
     private void supersede(Batch b, Kind kind) {
         var pending = db.pending(queue.key(kind,b.verificationId(),null));
         if (pending != null) {
-            db.handle(db.get(pending).batchId(),"SUPERSEDED");
+            db.handle(db.get(pending).batchId(),"SUPERSEDED",clock.instant());
             queue.cancel(kind,b.verificationId(),null);
         }
     }
@@ -151,7 +156,7 @@ public class ReviewService {
     private void decideBatch(Task task, Batch b, Decision decision, long actor) {
         if (!"WAITING".equals(b.handling()) || db.newer(b)) throw conflict();
         if (decision.action()==Action.REJECT) {
-            db.handle(b.id(),"REJECTED");
+            db.handle(b.id(),"REJECTED",clock.instant());
             return;
         }
         if (decision.action()!=Action.APPROVE) throw invalid();
@@ -164,7 +169,7 @@ public class ReviewService {
             if (b.valid()==0 || db.verification(b.verificationId(),"APPROVED",zone)!=1) throw conflict();
         } else if (!"APPROVED".equals(b.state())) throw conflict();
         publication.apply(b,publication.analyze(b,rows),zone,actor);
-        db.handle(b.id(),"APPLIED");
+        db.handle(b.id(),"APPLIED",clock.instant());
     }
 
     private void decideRow(Task task, Batch b, Decision decision, long actor) {
@@ -200,16 +205,18 @@ public class ReviewService {
         sessions.publish(target,data,actor,b.verificationId(),b.observedAt());
     }
 
-    public void manualChecks() {
+    public int manualChecks() {
         var now = clock.instant();
         db.cancelArchived(now);
         db.cancelEdited(now);
-        for (long session : db.overdue(now)) {
+        var overdue = db.overdue(now);
+        for (long session : overdue) {
             var version = db.lockSession(session);
             var key = queue.key(Kind.MANUAL_CHECK,null,session);
             db.queue(new NewTask(Kind.MANUAL_CHECK,key,queue.digest(version),null,null,null,session,
                     version,"VERIFY_MANUAL"),now);
         }
+        return overdue.size();
     }
 
     private void lock(Batch b) {
@@ -224,7 +231,9 @@ public class ReviewService {
             var e = json.readValue(s.data(),Entry.class);
             return new Row(s.id(),e,"VALID".equals(s.validation()) && e.valid());
         }).toList();
-        if (rows.size()!=b.total() || rows.stream().filter(Row::valid).count()!=b.valid()) throw conflict();
+        if ((b.removedRows()!=0 && !"APPLIED".equals(b.handling()))
+                || rows.size()+b.removedRows()!=b.total()
+                || rows.stream().filter(Row::valid).count()+b.removedRows()!=b.valid()) throw conflict();
         return rows;
     }
 

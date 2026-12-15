@@ -249,3 +249,32 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 - 只对同验证范围内未归档的有效场次计算缺失。达到 30% 且至少 5 条、至少 100 条或已有记录突然清空时冻结整批。全局参数见 V10 的 review.missing_*，source_plan 同名后缀字段可逐项覆盖。含解析异常的批次不累积逐场缺失次数。第一次缺失标记待核验，第二次生成任务，第三次暂停对应引用。其他有效来源仍可支持展示。
 - 每小时扫描纯人工记录。默认 30 天到期，由 review.manual_interval_days 控制。暂缓后下一个周期再次提醒。历史场次停止主动复核。
 - 按 B01 的专用测试库流程执行 `./mvnw clean verify`。[集成测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java) 覆盖并发审批、异常分流、人工复核、日期更新和缺失保护。[阈值测试](src/test/java/com/examtracker/review/MissingLimitsTest.java) 不依赖数据库。
+
+## B09 审计、清理与后台统计
+
+启动时 Flyway 自动执行 [V11 迁移](src/main/resources/db/migration/V11__audit_retention_dashboard.sql)。V10 库只需升级一次。已有 V6 基线的库会顺序执行 V7–V11，无需手工重复导入。默认时区和期限见[项目设计 §9](../../doc/PROJECT_DESIGN.md#storage)。以下路径相对 `/api/v1/admin`，写入需要有效的会话及 CSRF 令牌。
+
+### 两级管理员可读
+
+| 方法与路径 | 用法 |
+|---|---|
+| `GET /dashboard` | 返回 UTC 统计时间、后台显示时区、四项汇总、各运行状态的计划数、各类待审数、最近 10 次采集和最近 10 次异常。异常包括失败、中断及取消，在线测试单独查日志。 |
+| `GET /dashboard/{metric}` | 支持 COUNTRIES、BRANDS、SOURCES、EXAMS、PLANS。PLANS 可按 state 筛选 UNAUTHORIZED、PAUSED、PENDING、RUNNING、RETRYING、READY。 |
+| `GET /reviews?status=PENDING&kind=FIRST_BATCH` | 按返回的待审分组 key 替换 kind，进入 B08 任务池。 |
+| `GET /logs` | 按 category、action、status、actorId、targetId、from、until 组合查询。时间使用 ISO 8601，含起点、不含终点。类别为 LOGIN、OPERATION、COLLECTION、SCHEDULE。记录以 category 与 id 共同标识。 |
+
+下钻和日志分页均从 page=1 开始，size 默认 20，最大 100。国家和品牌按启用且字典有效的采集组合去重。来源按这些组合下启用计划的 source_id 去重，一个来源可有多个运行计划。有效场次与公开端默认列表共享归档、状态和父子场次条件。
+
+采集日志来自任务终态视图 collection_log，恢复时按实际状态更新。targetId 对应计划 ID，action 区分 COLLECTION 和 ONLINE_TEST。手动触发记录管理员 ID，登录失败不保存提交的用户名。调度记录包含采集扫描、审核补偿、人工复核扫描及清理。清理详情 details 是各项计数的 JSON 字符串。
+
+### 超级管理员维护
+
+- `GET /settings/retention` 读取策略。用 `PUT` 提交含 version 的完整对象。天数为 1–36500 的整数，批次统计期限不得短于发布或拒绝期限。scheduleZone、displayZone 使用 IANA 时区。manualIntervalDays 控制人工场次复核周期。版本冲突返回 409。
+- `GET /settings/retention/sources/{id}` 中 id 为来源计划 ID。用 `PUT` 提交 days 和该计划的 version。days 为空值 null 时撤销单独期限。设置后，清理按批次创建时间核对来源上限。到期时即使有待办也会取消并记录 STORAGE_EXPIRED。
+- 每分钟检查调度时区，在 03 时段按日期领取一次清理。错过时段或失败后可用 `POST /settings/retention/cleanup` 手动执行。每批独立提交，失败记录此前已提交的计数。缩短期限后需要立即生效时可手动触发。
+- 常规清理保护未决待办、未处理的成功批次和未恢复中断。保留期从处理结束或最后审核结论起算，混合批次含拒绝项时按拒绝期限处理。自动发布时无变化且无需处理的有效重复行在事务内移除，原始计数不变。审核历史的 detailsExpired 为 true 时仅保留结论及可用的场次信息。
+- 采集日志到期后退出查询，仍被批次引用或等待恢复的任务保留必要状态。清理不会删除正式或历史场次、场次变更历史和授权依据。
+
+[Logback 配置](src/main/resources/logback-spring.xml) 默认写入工作目录 logs，可用 EXAMTRACKER_LOG_DIR 指定可写目录。按 UTC 日期或 20 MB 滚动并压缩。应用和错误归档分别限制为 768 MB、256 MB，策略更新提交后用于后续滚动。仅输出已知应用消息，异常保留类型和代码位置，避免请求内容和数据库参数进入日志。
+
+验证沿用 B01 的独立测试库流程。重点见 [OperationsTest](src/test/java/com/examtracker/collector/OperationsTest.java)、[AdminAccessTest](src/test/java/com/examtracker/AdminAccessTest.java) 和 [SafeEventConverterTest](src/test/java/com/examtracker/audit/SafeEventConverterTest.java)。

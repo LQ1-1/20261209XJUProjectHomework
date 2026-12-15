@@ -34,6 +34,14 @@ public final class SearchSql {
         }
     }
 
+    private static final String PUBLIC_ROWS = """
+             FROM visible_exam s WHERE NOT EXISTS
+               (SELECT 1 FROM visible_exam child WHERE child.parent_session_id=s.id)
+            """;
+    private static final String CURRENT_ROWS = " AND s.archive_at > #{now}";
+    private static final String ACTIVE_STATUS = " AND s.status IN ('SCHEDULED','RESCHEDULED')";
+    public static final String ACTIVE_EXAMS = PUBLIC_ROWS + CURRENT_ROWS + ACTIVE_STATUS;
+
     // Only enum constants supply identifiers. Every value is a bound MyBatis parameter.
     private static String rows(Search q, Dimension excluded, boolean admin) {
         StringBuilder sql = new StringBuilder(admin ? """
@@ -42,15 +50,12 @@ public final class SearchSql {
              JOIN country n ON n.id=s.country_id LEFT JOIN city c ON c.id=s.city_id
              LEFT JOIN exam_center e ON e.id=s.center_id LEFT JOIN exam_level g ON g.id=s.level_id
              WHERE 1=1
-            """ : """
-             FROM visible_exam s WHERE NOT EXISTS
-               (SELECT 1 FROM visible_exam child WHERE child.parent_session_id=s.id)
-            """);
+            """ : PUBLIC_ROWS);
         if (q.scope() == HISTORY) sql.append(" AND s.archive_at <= #{now}");
-        if (q.scope() == CURRENT) sql.append(" AND s.archive_at > #{now}");
+        if (q.scope() == CURRENT) sql.append(CURRENT_ROWS);
         if (!admin && q.scope() == CURRENT && excluded != Dimension.STATUS
                 && (q.statuses() == null || q.statuses().isEmpty()))
-            sql.append(" AND s.status IN ('SCHEDULED','RESCHEDULED')");
+            sql.append(ACTIVE_STATUS);
         for (Dimension d : Dimension.values()) {
             var values = d.values(q);
             if (d == excluded || values == null || values.isEmpty()) continue;

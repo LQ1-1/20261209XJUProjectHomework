@@ -93,6 +93,7 @@ class CollectionWorker {
             }
             // Closing admission commits before taking the final list, including late subscribers.
             db.seal(r.hash(), r.id(), code, retry);
+            if (code != null) db.recordHttp(r.id(), code);
             var original = r.consumers().stream().collect(Collectors.toMap(c -> c.task().id(), c -> c));
             for (var task : db.running(r.id())) {
                 var consumer = original.computeIfAbsent(task.id(), ignored -> gate.eligible(task));

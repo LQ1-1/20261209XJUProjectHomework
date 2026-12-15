@@ -1,5 +1,6 @@
 package com.examtracker;
 
+import com.examtracker.admin.dashboard.DashboardService;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import static com.examtracker.exam.session.SessionData.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -21,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class SessionSearchTest extends SessionFixture {
     @Autowired WebApplicationContext context;
+    @Autowired DashboardService dashboard;
     private MockMvc mvc;
     private static final String URL = "/api/v1/public/exams";
 
@@ -57,6 +60,7 @@ class SessionSearchTest extends SessionFixture {
         var regional = service.save(null, schedule(city, null, national.id(), day, null, source), actor);
         service.save(null, schedule(city, center, regional.id(), day, null, source + "2",
                 slot("b", null, false)), actor);
+        assertThat(dashboard.summary().exams()).isOne();
         mvc.perform(get(URL)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].windows.length()").value(2))
                 .andExpect(jsonPath("$.items[0].windows[0].inherited").value(true))

@@ -65,7 +65,7 @@ class DispatchService {
             }
             if (current == null) {
                 db.start(p.id(), now());
-                submit(sources.active(p.id()), 2, now());
+                submit(sources.active(p.id()), 2, now(), null);
             }
         }
     }
@@ -99,7 +99,7 @@ class DispatchService {
             if (schedule == null || schedule.pausedReason() != null) throw new ResponseStatusException(CONFLICT);
         }
         audit.log(actor, purpose == Purpose.ONLINE_TEST ? "REQUEST_ONLINE_TEST" : "REQUEST_COLLECTION", id);
-        return submit(permit, 1, now());
+        return submit(permit, 1, now(), actor);
     }
 
     @Transactional
@@ -107,13 +107,13 @@ class DispatchService {
         var permit = sources.active(id);
         var schedule = db.schedule(id);
         if (schedule != null && schedule.nextRunAt() != null && !schedule.nextRunAt().isAfter(now()))
-            submit(permit, schedule.priority(), schedule.nextRunAt());
+            submit(permit, schedule.priority(), schedule.nextRunAt(), null);
     }
 
-    private Task submit(Permit permit, int priority, Instant at) {
+    private Task submit(Permit permit, int priority, Instant at, Long actor) {
         var url = RequestTarget.of(permit.settings().requestUrl());
         var existing = db.current(permit.planId(), permit.purpose());
-        db.enqueue(permit, url, priority, at);
+        db.enqueue(permit, url, priority, at, actor);
         if (existing == null) {
             var request = db.inFlight(url.hash(), permit.minimumDays());
             if (request != null) {

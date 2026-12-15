@@ -19,14 +19,15 @@ public final class ReviewData {
                        long businessVersion, String reason, State status, long version, Instant createdAt,
                        Instant updatedAt, Long resolvedBy, Instant resolvedAt, String result) {}
     public record Row(long id, Entry data, boolean valid) {}
-    public record Preview(Task task, Batch batch, List<Row> rows, SessionData.Detail current, List<Long> missingSessionIds) {}
+    public record Preview(Task task, Batch batch, List<Row> rows, SessionData.Detail current, List<Long> missingSessionIds,
+                          boolean detailsExpired) {}
     public record Decision(@NotNull @PositiveOrZero Long version, @NotNull @PositiveOrZero Long businessVersion,
                            @NotNull Action action, @Size(max=64) String archiveTimezone,
                            @Valid SessionData.Input correction, @Positive Long targetSessionId) {}
 
     public record Batch(long id, long taskId, long planId, long sourceId, long countryId, long typeId,
                  String hash, long permissionId, long verificationId, String state, String timezone,
-                 String url, Instant observedAt, int total, int valid, long version, String handling) {}
+                 String url, Instant observedAt, int total, int valid, long version, String handling, int removedRows) {}
     record NewTask(Kind kind, String key, String hash, Long verificationId, Long batchId, Long stagingId,
                    Long sessionId, long businessVersion, String reason) {}
     record Stored(long id, String data, String validation) {}
