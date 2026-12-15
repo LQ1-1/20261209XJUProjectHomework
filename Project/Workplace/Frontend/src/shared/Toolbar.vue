@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, CircleHelp, Globe, Monitor, Moon, Sun, X } from '@lucide/vue'
 import { load, resolveTheme, save, themes } from './preferences'
 
+defineProps<{ admin?: boolean }>()
 const { locale, t } = useI18n()
 const theme = ref(resolveTheme(load('theme')))
 const icons = { system: Monitor, light: Sun, dark: Moon }
@@ -37,13 +38,14 @@ watch(theme, (value, previous) => {
             <option v-for="mode in themes" :key="mode" :value="mode">{{ t(mode) }}</option>
           </select>
         </label>
-        <button class="help" :aria-label="t('help')" :title="t('help')" @click="guide?.showModal()">
+        <slot v-if="admin" />
+        <button v-else class="help" :aria-label="t('help')" :title="t('help')" @click="guide?.showModal()">
           <CircleHelp :size="21" />
         </button>
       </div>
     </div>
   </header>
-  <dialog ref="guide" aria-labelledby="guide-title" class="guide">
+  <dialog v-if="!admin" ref="guide" aria-labelledby="guide-title" class="guide">
     <div class="row">
       <h2 id="guide-title">{{ t('help') }}</h2>
       <button :aria-label="t('close')" @click="guide?.close()"><X /></button>

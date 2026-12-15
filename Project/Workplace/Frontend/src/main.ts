@@ -5,7 +5,9 @@ import './shared/theme.css'
 import { load, resolveLocale, save } from './shared/preferences'
 import en from './locales/en'
 import zh from './locales/zh-CN'
-import App from './App.vue'
+
+const admin = /^\/admin\/?$/.test(location.pathname)
+const { default: App } = await (admin ? import('./admin/Admin.vue') : import('./App.vue'))
 
 const i18n = createI18n({
   legacy: false,
@@ -15,7 +17,7 @@ const i18n = createI18n({
 })
 watch(i18n.global.locale, (value, previous) => {
   document.documentElement.lang = value
-  document.title = i18n.global.t('title') + ' · ExamTracker'
+  document.title = i18n.global.t(admin ? 'admin.title' : 'title') + ' · ExamTracker'
   if (previous) save('locale', value)
 }, { immediate: true })
 
