@@ -46,3 +46,26 @@
 - 报名地址和官方来源独立展示。已取消、延期未定及归档场次保留报名信息供核对，仅将官方来源作为可点击链接。来源的最近核验时间标明 UTC。
 - [数字分页](src/public/exams/ResultPages.vue)沿用服务端的场次总数和排序。页码、每页条数与筛选条件可通过 URL 恢复。
 - [单元测试](tests/exams.test.ts)检查渠道链接、来源状态和页码。[浏览器测试](tests/exams.spec.ts)检查卡片对比、日期命中、移动端、语言切换及翻页，运行方式见上文。
+
+## F04 管理后台
+
+公开页底部链接或直接访问 `/admin`。界面沿用公开页的语言和主题。公开查询始终省略 Cookie，后台按需加载，使用 [B02–B04 接口](../Backend/README.md#b02-管理员与会话)。本阶段没有新增数据库迁移。请使用包含 [Spring Security 错误转发修复](../Backend/src/main/java/com/examtracker/security/SecurityConfig.java) 的新版后端，否则业务冲突可能显示为权限错误。
+
+### 本地联调
+
+后端会话 Cookie 保持 Secure。准备一对适用于 localhost 的受信任开发证书和私钥，放在仓库外。按后端说明启动服务，再在本目录用实际文件路径启动 Vite。
+
+```sh
+EXAMTRACKER_TLS_CERT=/path/to/localhost.pem \
+EXAMTRACKER_TLS_KEY=/path/to/localhost-key.pem \
+npm run dev -- --host localhost
+```
+
+通过 Vite 打印的 HTTPS 地址访问 `/admin`。如需修改后端地址，另设 `EXAMTRACKER_API_ORIGIN`。生产环境使用同源 HTTPS 反向代理转发 `/api/v1/public/`、`/api/v1/auth/`、`/api/v1/admin/`，保留 Cookie 和 CSRF 请求头，前端 `/admin` 与 `/admin/` 回退到 `index.html`。
+
+- [登录与账户](src/admin/access/)在登录前及认证成功后分别请求 CSRF 令牌。临时密码登录后先改密，再重新登录。超级管理员可新增、启停普通管理员及重置其密码。会话失效后，下一次请求回到登录界面。写入失败不会自动重发。
+- [字典](src/admin/catalog/Dictionary.vue)支持国家、考试语言的多语言名称和启停，城市、别名、考点、品牌、考试类型与等级维护。城市按国家选择，考点和别名按城市选择。字典启用不触发采集。
+- [场次](src/admin/exams/)默认列出全部时期，含未发布与已归档记录。新场次默认不公开。全国安排需手填归档时区，城市和考点使用字典时区。报名时间保持官方精度。批次标识使用字母、数字、点、下划线或短横线，最长 64 位。只编辑本级批次，沿用上级时保留继承关系。
+- 保存场次会按人工核验处理，请先核实官方来源。编辑锁定考试类型、等级、国家和上级场次。变更日期时选择改期。版本冲突时先核对表单内容，再关闭并重新读取记录。版本历史可展开查看保存时的字段快照。
+
+`npm test` 包含[后台数据与验证规则](tests/admin.test.ts)。停止其他 Vite 开发进程后，在未设置 TLS 环境变量的终端运行 `npm run test:e2e`。[后台浏览器测试](tests/admin.spec.ts)拦截管理接口，真实会话 Cookie 和数据库写入需另用独立数据库与 HTTPS 联调。

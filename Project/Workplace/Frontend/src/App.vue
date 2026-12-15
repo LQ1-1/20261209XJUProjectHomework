@@ -125,5 +125,8 @@ function reset() {
       </section>
     </div>
   </main>
-  <footer class="wrap"><Info :size="16" />{{ t('notice') }}</footer>
+  <footer class="wrap">
+    <Info :size="16" />{{ t('notice') }}
+    <a href="/admin">{{ t('admin.title') }}</a>
+  </footer>
 </template>
