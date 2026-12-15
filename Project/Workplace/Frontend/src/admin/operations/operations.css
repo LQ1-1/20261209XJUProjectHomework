@@ -1,0 +1,35 @@
+.ops { overflow-wrap: anywhere; }
+.ops .stack, .ops.stack { grid-template-columns: minmax(0, 1fr); }
+.ops h3 { margin: 0 0 12px; font-size: 17px; }
+.ops .row { flex-wrap: wrap; }
+.ops .panel { border: 1px solid var(--line); background: var(--field); padding: 18px; min-width: 0; }
+.ops .panel p + p, .ops .entry p { margin-top: 6px; }
+.ops .entry { border-top: 1px solid var(--line); padding: 14px 0; }
+.ops .entry summary { margin-top: 0; }
+.ops .entry summary strong { margin-right: 10px; }
+.ops .caution { color: var(--warning); }
+.ops .pager { padding: 18px 0; font-size: 14px; }
+.ops .columns, .ops .metrics, .ops .periods { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.ops .metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ops .metrics button { display: grid; grid-template-columns: 1fr auto; text-align: start; padding: 16px; border: 1px solid var(--ink); font-size: 14px; }
+.ops .metrics button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.ops .metrics strong { grid-column: 1 / -1; font-size: 38px; line-height: 1.1; }
+.ops .metrics button::before { content: ''; width: 24px; height: 5px; background: var(--red); grid-column: 1 / -1; }
+.ops .metrics button:nth-child(2)::before { background: #f3bf19; }
+.ops .metrics button:nth-child(3)::before { background: var(--blue); }
+.ops .metrics button:nth-child(4)::before { background: currentColor; }
+.ops .summary-link, .ops .periods > div { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 0; border-top: 1px solid var(--line); text-align: start; }
+.ops .summary-link b { color: var(--blue); }
+.ops .periods { gap: 0 28px; }
+.ops dd { margin: 0; white-space: nowrap; font-weight: 600; }
+.ops form.actions { align-items: flex-end; }
+.ops .record > div { min-width: 0; }
+.ops form.panel { margin-bottom: 20px; }
+@media (max-width: 1040px) {
+  .ops .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 660px) {
+  .ops .columns, .ops .periods { grid-template-columns: minmax(0,1fr); }
+  .ops .metrics { gap: 8px; }
+  .ops .metrics button, .ops .panel { padding: 12px; }
+}

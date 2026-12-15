@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useDisplayZone } from '../time'
 import { adminTime } from '../../shared/dates'
 import { rights, testStatus, type Snapshot, type Permission } from './model'
 
 defineProps<{ config: Snapshot | null; grant: Permission | null; reason: string; label: string }>()
 const { t } = useI18n()
+const { zone: displayZone } = useDisplayZone()
 </script>
 
 <template>
@@ -18,7 +20,7 @@ const { t } = useI18n()
       <p v-if="config.input.remarks">{{ config.input.remarks }}</p>
       <p :class="{ caution: reason }">{{ t('src.' + (reason || 'permitted')) }}</p>
       <p>{{ t('src.ONLINE_TEST') }} · {{ t('src.' + testStatus(config)) }}</p>
-      <p v-if="config.onlineTest">{{ adminTime(config.onlineTest.testedAt) }} Asia/Shanghai</p>
+      <p v-if="config.onlineTest">{{ adminTime(config.onlineTest.testedAt, displayZone) }} {{ displayZone }}</p>
       <details v-if="grant">
         <summary>{{ t('src.permission') }} #{{ grant.id }}</summary>
         <p v-for="key in rights" :key="key">{{ t('src.' + key) }} · {{ t(grant[key] ? 'src.yes' : 'src.no') }}</p>

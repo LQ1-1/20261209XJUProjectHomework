@@ -5,6 +5,7 @@ import { Plus } from '@lucide/vue'
 import { emptyWindow, type WindowInput } from './model'
 
 const { t } = useI18n()
+defineProps<{ fromBatch?: boolean }>()
 const windows = defineModel<WindowInput[]>({ required: true })
 const modes = ['FIXED_DATE', 'NOT_ANNOUNCED', 'ROLLING', 'ALREADY_OPEN', 'CONTACT_CENTER', 'UNKNOWN']
 const methods = ['ONLINE', 'EMAIL', 'PHONE', 'IN_PERSON', 'POSTAL', 'OTHER', 'UNKNOWN']
@@ -46,6 +47,6 @@ const methods = ['ONLINE', 'EMAIL', 'PHONE', 'IN_PERSON', 'POSTAL', 'OTHER', 'UN
           maxlength="1024" :placeholder="t('addressUnknown')">
       </label>
     </div>
-    <label><input type="checkbox" v-model="w.inheritable">{{ t('admin.inherit') }}</label>
+    <label v-if="!fromBatch"><input type="checkbox" v-model="w.inheritable">{{ t('admin.inherit') }}</label>
   </section>
 </template>

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../access/session'
+import { useDisplayZone } from '../time'
 import { adminTime } from '../../shared/dates'
 import { useAction } from '../requests'
 import Feedback from '../Feedback.vue'
@@ -50,6 +51,7 @@ function clear() {
     origin.value = 'cleared'
   })
 }
+const { zone: displayZone } = useDisplayZone()
 </script>
 
 <template>
@@ -73,7 +75,7 @@ function clear() {
       <h2>{{ t(result.complete ? 'src.complete' : 'src.incomplete') }}</h2>
       <p>{{ t('src.counts', { n: result.total, valid: result.valid }) }}</p>
       <p v-if="result.failure" class="caution">{{ result.failure }}</p>
-      <p v-if="result.expiresAt">{{ t('src.cacheUntil') }} {{ adminTime(result.expiresAt) }} Asia/Shanghai</p>
+      <p v-if="result.expiresAt">{{ t('src.cacheUntil') }} {{ adminTime(result.expiresAt, displayZone) }} {{ displayZone }}</p>
       <details v-for="(row, i) in result.rows" :key="i">
         <summary>{{ [row.examName, row.examDateStart, row.cityName, ...row.issues].filter(Boolean).join(' · ') }}</summary>
         <pre>{{ JSON.stringify(row, null, 2) }}</pre>

@@ -1,4 +1,7 @@
 export default {
+  unknownCity: 'Verify the unknown city and select it from the directory. Add it to the directory first if needed.',
+  dashboard: 'Dashboard', reviews: 'Review queue', logs: 'Audit logs', retention: 'Retention policy',
+  retentionRange: 'Use 1–36500 whole days. Keep batch statistics at least as long as published and rejected rows.',
   needRule: 'Add at least one parsing rule to the draft.',
   sources: 'Sources', sampleSize: 'Select a non-empty sample up to 2 MiB.', cooling: 'URL cooling down. Refresh the status before retrying.',
   notReady: 'The collection processor is unavailable.', cacheMissing: 'No matching cache. It may have expired.',

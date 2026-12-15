@@ -1,6 +1,9 @@
 import type en from './admin-en'
 
 export default {
+  unknownCity: '请先核实未知城市并从地理字典选择。若城市缺失，请先补充字典。',
+  dashboard: '仪表盘', reviews: '公共审核池', logs: '审计日志', retention: '保留策略',
+  retentionRange: '请填写 1 至 36500 的整数天数。批次统计期限不得短于已发布或拒绝记录的期限。',
   needRule: '草稿至少需要一条解析规则。',
   sources: '来源与采集', sampleSize: '请选择非空且不超过 2 MiB 的样本。', cooling: '地址仍在冷却，请刷新状态后核对。',
   notReady: '采集处理器当前不可用。', cacheMissing: '没有匹配的缓存，样本可能已过期。',

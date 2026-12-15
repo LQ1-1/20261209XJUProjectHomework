@@ -18,6 +18,12 @@ export interface Input {
   windows: WindowInput[]
   version?: number
 }
+export interface Correction {
+  initial: Input
+  fromBatch: boolean
+  unknownCity: boolean
+  submit: (input: Input) => Promise<void>
+}
 export interface Detail { id: number; data: Input; entryType: 'AUTOMATIC' | 'MANUAL'; updatedAt: string }
 export interface Revision { version: number; actorId: number | null; createdAt: string; snapshot: string }
 export interface Results {
