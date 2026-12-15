@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,7 @@ class CollectionScheduler {
     @Value("${examtracker.collection.enabled:true}")
     private boolean enabled = true;
 
+    @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!enabled) return;

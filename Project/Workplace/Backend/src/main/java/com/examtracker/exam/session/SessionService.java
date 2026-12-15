@@ -44,6 +44,16 @@ public class SessionService {
 
     @Transactional
     public Detail save(Long id, Input data, long actor) {
+        return write(id, data, actor, null, null);
+    }
+
+    // Review owns the scope lock and version checks. Never rebuild another source's citations here.
+    @Transactional
+    public Detail publish(Long id, Input data, Long actor, long verification, Instant observedAt) {
+        return write(id, data, actor, verification, observedAt);
+    }
+
+    private Detail write(Long id, Input data, Long actor, Long verification, Instant observedAt) {
         if ((id == null) != (data.version() == null)) throw new ResponseStatusException(BAD_REQUEST);
         if (mapper.lockType(data.typeId()) == null) throw new ResponseStatusException(NOT_FOUND);
         catalog.validateSelection(data.typeId(), data.levelId());
@@ -85,13 +95,14 @@ public class SessionService {
         row.setArchiveAt(end.plusDays(1).atStartOfDay(ZoneId.of(zone)).toInstant());
         row.setStatus(data.status());
         row.setPublished(data.published());
-        row.setEntryType("MANUAL");
+        if (verification == null) row.setEntryType("MANUAL");
+        else if (id == null) row.setEntryType("AUTOMATIC");
         checkParent(row);
 
         var existing = mapper.duplicate(row);
         Long version = data.version();
         if (existing != null && !existing.getId().equals(id)) {
-            if (id != null || data.centerId() == null || !Objects.equals(existing.getParentSessionId(), data.parentSessionId())
+            if (verification != null || id != null || data.centerId() == null || !Objects.equals(existing.getParentSessionId(), data.parentSessionId())
                     || !existing.getArchiveAt().isAfter(clock.instant()) || existing.getStatus() != data.status()
                     || existing.isPublished() != data.published())
                 throw new ResponseStatusException(CONFLICT, "Review existing session " + existing.getId());
@@ -113,10 +124,14 @@ public class SessionService {
             else mapper.retire(savedId, old.slotKey());
         }
         windows.values().forEach(w -> mapper.addWindow(savedId, w));
-        if (id != null) mapper.clearSources(savedId);
-        for (String url : urls) {
-            mapper.ensureSource(url);
-            mapper.cite(savedId, url, clock.instant());
+        if (verification == null) {
+            if (id != null) mapper.clearSources(savedId);
+            for (String url : urls) {
+                mapper.ensureSource(url);
+                mapper.cite(savedId, url, clock.instant());
+            }
+        } else {
+            mapper.citeVerified(savedId, verification, observedAt);
         }
         var result = detail(row);
         mapper.record(savedId, row.getVersion(), actor, json.writeValueAsString(result.data()));

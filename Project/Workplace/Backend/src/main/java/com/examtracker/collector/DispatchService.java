@@ -170,6 +170,7 @@ class DispatchService {
         boolean pause = !ok && !"RATE_LIMIT".equals(error) && (!"TEMPORARY".equals(error) || failures >= 3);
         Instant next = ok ? at.plus(current.intervalDays(), DAYS) : retryAt;
         db.advance(task.planId(), pause ? null : next, failures, pause ? error : null, ok ? at : null);
+        if (ok) events.publishEvent(new CollectionProcessor.BatchReady(task.id()));
         if (pause) audit.log(null, "COLLECTION_PAUSED", task.planId());
     }
 

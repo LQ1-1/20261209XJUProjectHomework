@@ -16,7 +16,7 @@ interface SearchMapper {
     record Registration(long targetId, long sessionId, String slotKey, String label, Opening openingMode,
                         LocalDate startDate, LocalTime startTime, String timezone, Method method,
                         String address) {}
-    record Citation(long sessionId, String url, Instant verifiedAt) {}
+    record Citation(long sessionId, String url, Instant verifiedAt, Integer intervalDays, boolean pending) {}
 
     @SelectProvider(type = SearchSql.class, method = "count")
     long count(@Param("q") Search q, @Param("now") Instant now, @Param("admin") boolean admin);
@@ -41,9 +41,15 @@ interface SearchMapper {
 
     @Select("""
         <script>
-        SELECT c.session_id, d.source_url, c.last_verified_at
+        SELECT c.session_id, d.source_url, c.last_verified_at,
+               IF(sc.verification_id IS NULL,NULL,scope.interval_days),
+               (sc.missing_count>0 OR EXISTS (SELECT 1 FROM review_task rt WHERE rt.session_id=c.session_id
+                  AND rt.status='PENDING' AND rt.kind IN ('CONFLICT','ANOMALY','MISSING')))
         FROM <choose><when test="admin">exam_session_source</when><otherwise>public_citation</otherwise></choose> c
         JOIN data_source d ON d.id=c.source_id
+        JOIN exam_session_source sc ON sc.session_id=c.session_id AND sc.source_id=c.source_id
+        JOIN exam_session sess ON sess.id=c.session_id
+        LEFT JOIN collection_scope scope ON scope.country_id=sess.country_id AND scope.type_id=sess.type_id
         WHERE c.session_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY c.session_id,c.source_id

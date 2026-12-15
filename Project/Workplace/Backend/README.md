@@ -167,7 +167,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 - [RequestGate](src/main/java/com/examtracker/collector/RequestGate.java) 在短事务内同时取得任务、主机和网址的访问资格。提交后才发出请求。规范化仅用于限频，查询参数保持原顺序。共享请求取更长的最低间隔，同一主机同时只发一次请求，间隔至少 10 秒。停启、失败、中断均保留网址冷却。
 - [HTTP 传输](src/main/java/com/examtracker/collector/PublicHttpTransport.java) 当前只允许标准端口的 HTTP(S) 域名，连接时检查解析地址，不跟随重定向，不自动重试。连接超时 5 秒，读取超时 10 秒，正文上限 2 MiB。原文只交给内存中的处理器。正式来源若需其他策略须单独评审。
 - HTTP 429 和临时错误至少等待 24 小时，并遵守更长的 Retry-After。连续三次临时错误、拒绝访问或结构异常会暂停对应正式计划。停用、撤权或草稿测试许可过期后停止分发。仅编辑草稿不影响仍获准的生效配置。
-- 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07 对完整且仍获准的本地验证结果做恢复，无法确认完整性的批次隔离。发布事务留给 B08 核验。
+- 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07 对完整且仍获准的本地验证结果做恢复，无法确认完整性的批次隔离。B08 根据已提交的批次处理结果核验发布事务。
 - 解析器仅处理传入内容，写入暂存、校验或发布前应在对应事务内调用 checkpoint.enter 复核许可。在线测试由调度器按原许可回写，解析器不得自行联网或把 HTTP 200 直接当成成功。
 
 按 B01 使用专用空测试库运行 `./mvnw clean verify`。[调度测试](src/test/java/com/examtracker/collector/DispatchTest.java) 包含跨线程真实事务，测试时不要并行运行其他使用同一库的进程。
@@ -210,3 +210,42 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 [BatchWriter](src/main/java/com/examtracker/collector/staging/BatchWriter.java) 在同一事务内写入 collection_batch 和 exam_staging，并核对行数。未知城市不会写入字典。暂存只保留选定的标准化字段和问题代码。reviewable_batch 仅包含任务成功且完整的批次，异常行仍需单独审核。B08 处理前还须复核生效授权、批次和配置版本。B07 不写入正式场次，不执行首审或自动发布。
 
 验证方式见 B01。[解析及预览测试](src/test/java/com/examtracker/ScheduleParserTest.java)与[调度及暂存测试](src/test/java/com/examtracker/collector/DispatchTest.java)均使用专用测试数据库。
+
+## B08 首审、异常处理与正式发布
+
+启动后端时 Flyway 自动应用 [V10 迁移](src/main/resources/db/migration/V10__review_and_publication.sql)。已登记 V6 基线的库会顺序应用 V7–V10。已升级到 V9 时只执行 V10。无需重复导入 SQL。升级后系统会扫描尚未处理的完整批次，原有配置、授权与网络访问限制仍然有效。
+
+### 审核接口
+
+两级管理员共用 `/api/v1/admin/reviews`，沿用 B02 登录会话和 CSRF。没有任务认领步骤。请求与响应字段见 [ReviewData](src/main/java/com/examtracker/review/ReviewData.java)。
+
+| 请求 | 用法 |
+|---|---|
+| GET 根路径 | status 默认 PENDING，可选 COMPLETED、CANCELLED。kind 可选。page 从 1 开始，size 默认 20，最大 100。返回按更新时间倒序排列的任务数组。 |
+| GET /{id} | 查看 task、来源批次 batch、标准化记录 rows、已有场次 current 及批量缺失的场次 ID。手工复核没有采集批次。 |
+| POST /{id}/decision | JSON 必填 version、businessVersion、action。两项版本均使用最新预览的 task 字段。提交成功返回已完成任务。409 时请刷新并重新核对。 |
+
+例如，管理员已核实某次全国安排的归档时区为 Europe/Berlin，且预览中的两个版本分别为 0 和 1，此时可提交以下首审决定。归档时区独立于报名时区。
+
+```json
+{"version":0,"businessVersion":1,"action":"APPROVE","archiveTimezone":"Europe/Berlin"}
+```
+
+| kind | 处理方式 |
+|---|---|
+| FIRST_BATCH | APPROVE 确认验证范围并处理有效行，含全国记录时须提供经核实的 archiveTimezone。REJECT 拒绝整批。未确认前不公开。 |
+| BULK_MISSING | APPROVE 允许按逐场规则处理本批缺失和变化。REJECT 保持原记录。 |
+| ANOMALY、CONFLICT | REJECT 保留原值。CORRECT 在 correction 中提交经核实的完整 B04 Input。来源须仅填 batch.url，国家和类型须与批次一致。涉及已有场次时带上该场次版本。有效的人工记录冲突或报名冲突可用 APPROVE 接受来稿。其他异常须逐项修正。 |
+| MISSING | APPROVE 表示已确认仍有此场次，清零该来源缺失次数。REJECT 表示暂停该来源的展示，保留场次历史。 |
+| MANUAL_CHECK | APPROVE 确认原信息，CORRECT 提交完整 B04 Input，DEFER 暂无法确认并保留原核验时间。 |
+
+疑似改期时不按相似度自动合并。经核实属于同一来源范围内的原场次后，可在 ANOMALY 的 CORRECT 请求中另填 targetSessionId，使用原场次版本和 RESCHEDULED 状态。历史场次不会被自动恢复。
+
+### 运行与恢复
+
+- [ReviewIntake](src/main/java/com/examtracker/review/ReviewIntake.java) 在采集事务成功后接收批次。启动时和每分钟检查本地遗留任务。NEW 批次可以重试，APPLIED 批次不重复发布。任务完成、审核决定、正式记录、来源引用和变更历史在同一事务提交。审核过程不访问外站。
+- 首审只保留最新完整且有有效记录的批次。相同内容沿用任务版本，变化后旧提交返回 409。没有有效记录时继续等待。批量确认跳过异常行，单独生成待办。未知城市需先在地理目录中核实。
+- [正式发布](src/main/java/com/examtracker/review/PublicationService.java) 复用 B04 的地点、日期、报名和版本校验。允许新增、互补窗口和明确的单来源报名开始日期更新。相同记录仅刷新来源核验状态。人工值、跨来源冲突和无法确认的合并均留待审核。
+- 只对同验证范围内未归档的有效场次计算缺失。达到 30% 且至少 5 条、至少 100 条或已有记录突然清空时冻结整批。全局参数见 V10 的 review.missing_*，source_plan 同名后缀字段可逐项覆盖。含解析异常的批次不累积逐场缺失次数。第一次缺失标记待核验，第二次生成任务，第三次暂停对应引用。其他有效来源仍可支持展示。
+- 每小时扫描纯人工记录。默认 30 天到期，由 review.manual_interval_days 控制。暂缓后下一个周期再次提醒。历史场次停止主动复核。
+- 按 B01 的专用测试库流程执行 `./mvnw clean verify`。[集成测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java) 覆盖并发审批、异常分流、人工复核、日期更新和缺失保护。[阈值测试](src/test/java/com/examtracker/review/MissingLimitsTest.java) 不依赖数据库。
