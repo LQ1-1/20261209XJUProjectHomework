@@ -1,5 +1,6 @@
 package com.examtracker.review;
 
+import com.examtracker.audit.AuditService;
 import com.examtracker.collector.CollectionProcessor.BatchReady;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +19,7 @@ import java.time.Clock;
 @Slf4j
 class ReviewIntake {
     private final ReviewMapper db;
+    private final AuditService audit;
     private final Clock clock;
     private final ReviewService reviews;
 
@@ -29,19 +31,26 @@ class ReviewIntake {
     @Order(100)
     @Scheduled(initialDelay = 60000, fixedDelay = 60000)
     public void reconcile() {
-        db.verifyCommits(clock.instant());
-        db.cancelUnavailable(clock.instant());
-        db.unprocessed().forEach(this::process);
+        audit.scheduled("REVIEW_RECONCILE", () -> {
+            var now = clock.instant();
+            int changed = db.verifyCommits(now) + db.cancelUnavailable(now);
+            var pending = db.unprocessed();
+            int completed = 0;
+            for (long id : pending) if (process(id)) completed++;
+            return changed + completed;
+        });
     }
 
     @Scheduled(initialDelay = 30000, fixedDelay = 3600000)
-    public void manualChecks() { reviews.manualChecks(); }
+    public void manualChecks() { audit.scheduled("MANUAL_CHECK",reviews::manualChecks); }
 
-    private void process(long taskId) {
+    private boolean process(long taskId) {
         try {
             reviews.process(taskId);
+            return true;
         } catch (RuntimeException failure) {
             log.warn("Review intake deferred for task {} ({})",taskId,failure.getClass().getSimpleName());
+            return false;
         }
     }
 }

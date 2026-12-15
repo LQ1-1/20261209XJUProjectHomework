@@ -1,5 +1,7 @@
 package com.examtracker.collector;
 
+import com.examtracker.audit.AuditService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -17,6 +19,8 @@ import static org.awaitility.Awaitility.await;
 
 @EnabledIfEnvironmentVariable(named = "EXAMTRACKER_TEST_DB", matches = "true")
 class DispatchTest extends DispatchFixture {
+    @Autowired AuditService audit;
+
     @Test
     void concurrentWorkersReserveOnceAndFanOutToTestAndCollection() throws Exception {
         var live = live(url,1);
@@ -201,7 +205,7 @@ class DispatchTest extends DispatchFixture {
             return Outcome.RECORDS;
         };
         beans.registerSingleton("parser", parser);
-        var scheduler = new CollectionScheduler(db,service,worker,beans.getBeanProvider(CollectionProcessor.class));
+        var scheduler = new CollectionScheduler(db,audit,service,worker,beans.getBeanProvider(CollectionProcessor.class));
         var p = create(url,1);
         scheduler.start();
         try {

@@ -1,6 +1,7 @@
 package com.examtracker.collector;
 
 import jakarta.annotation.PreDestroy;
+import com.examtracker.audit.AuditService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,6 +25,7 @@ import java.time.Duration;
 @Slf4j
 class CollectionScheduler {
     private final DispatchMapper db;
+    private final AuditService audit;
     private final DispatchService service;
     private final CollectionWorker worker;
     private final ObjectProvider<CollectionProcessor> processors;
@@ -57,14 +59,21 @@ class CollectionScheduler {
     boolean ready() { return processor != null; }
 
     void scan() {
+        audit.scheduled("COLLECTION_SCAN", this::dispatchDue);
+    }
+
+    private int dispatchDue() {
+        int submitted = 0;
         for (long id : db.due(service.now())) {
             try {
                 service.schedule(id);
+                submitted++;
             } catch (ResponseStatusException unavailable) {
                 db.stop(id, "PERMIT_CHANGED");
             }
         }
         for (int i = 0; i < pool.getCorePoolSize(); i++) wake();
+        return submitted;
     }
 
     // Queue work signals only. Actual tasks stay in MySQL until a worker is available.

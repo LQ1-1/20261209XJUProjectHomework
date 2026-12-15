@@ -59,12 +59,12 @@ interface DispatchMapper {
 
     @Insert("""
         INSERT INTO collection_task(plan_id,purpose,plan_version,scope_version,config_hash,permission_id,
-          normalized_url_hash,host,priority,scheduled_at)
+          normalized_url_hash,host,priority,scheduled_at,actor_id)
         VALUES(#{p.planId},#{p.purpose},#{p.planVersion},#{p.scopeVersion},#{p.hash},#{p.permissionId},
-          #{url.hash},#{url.host},#{priority},#{at})
-        ON DUPLICATE KEY UPDATE priority=LEAST(priority,#{priority})
+          #{url.hash},#{url.host},#{priority},#{at},#{actor})
+        ON DUPLICATE KEY UPDATE priority=LEAST(priority,#{priority}),actor_id=COALESCE(actor_id,#{actor})
         """)
-    void enqueue(Permit p, RequestTarget url, int priority, Instant at);
+    void enqueue(Permit p, RequestTarget url, int priority, Instant at, Long actor);
 
     String TASK = """
         SELECT t.id,t.plan_id,t.purpose,t.plan_version,t.scope_version,t.config_hash,t.permission_id,
@@ -91,7 +91,7 @@ interface DispatchMapper {
         """)
     int claimCached(long id);
 
-    @Select(TASK + " WHERE t.plan_id=#{id} ORDER BY t.id DESC LIMIT 20")
+    @Select(TASK + " WHERE t.plan_id=#{id} AND NOT t.log_retired ORDER BY t.id DESC LIMIT 20")
     List<Task> recent(long id);
 
     @Select(TASK + """
@@ -190,6 +190,9 @@ interface DispatchMapper {
           last_http_status=#{code},version=version+1 WHERE normalized_url_hash=#{hash} AND last_task_id=#{request}
         """)
     void seal(String hash, long request, Integer code, Instant retry);
+
+    @Update("UPDATE collection_task SET http_status=#{code} WHERE request_id=#{request} AND status='RUNNING'")
+    void recordHttp(long request, int code);
 
     @Update("UPDATE source_request_state SET accepting=FALSE WHERE accepting")
     void closeAdmissions();

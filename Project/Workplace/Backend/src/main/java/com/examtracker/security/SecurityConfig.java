@@ -1,6 +1,7 @@
 package com.examtracker.security;
 
 import com.examtracker.admin.AdminMapper;
+import com.examtracker.audit.AuditService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,17 +29,26 @@ public class SecurityConfig {
 
     @Bean
     @ConditionalOnWebApplication
-    SecurityFilterChain security(HttpSecurity http, AdminMapper admins) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, AdminMapper admins, AuditService audit) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/public/**").permitAll()
                         .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/settings/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/**", "/api/v1/auth/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(login -> login.loginProcessingUrl("/api/v1/auth/login")
-                        .successHandler((req, res, auth) -> res.setStatus(204))
-                        .failureHandler((req, res, ex) -> res.setStatus(401)).permitAll())
+                        .successHandler((req, res, auth) -> {
+                            audit.login(((AdminPrincipal) auth.getPrincipal()).id());
+                            res.setStatus(204);
+                        })
+                        .failureHandler((req, res, ex) -> {
+                            audit.login(null);
+                            res.setStatus(401);
+                        }).permitAll())
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")
-                        .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
+                        .logoutSuccessHandler((req, res, auth) -> {
+                            if (auth != null && auth.getPrincipal() instanceof AdminPrincipal user) audit.logout(user.id());
+                            res.setStatus(204);
+                        }))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((req, res, ex) -> res.setStatus(401)))
                 .requestCache(cache -> cache.disable())
                 .addFilterBefore(new SessionGuard(admins), AuthorizationFilter.class)

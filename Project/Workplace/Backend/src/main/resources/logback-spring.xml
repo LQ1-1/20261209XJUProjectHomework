@@ -1,0 +1,35 @@
+<configuration>
+    <conversionRule conversionWord="safeEvent" class="com.examtracker.audit.SafeEventConverter"/>
+    <property name="dir" value="${EXAMTRACKER_LOG_DIR:-logs}"/>
+    <property name="format" value="%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z',UTC} %-5level %logger{48} - %safeEvent%nopex%n"/>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="APPLICATION" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/application.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/application.%d{yyyy-MM-dd,UTC}.%i.log.gz</fileNamePattern>
+            <maxFileSize>20MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>768MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="ERROR" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter"><level>ERROR</level></filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/error.%d{yyyy-MM-dd,UTC}.%i.log.gz</fileNamePattern>
+            <maxFileSize>20MB</maxFileSize>
+            <maxHistory>90</maxHistory>
+            <totalSizeCap>256MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${format}</pattern></encoder>
+    </appender>
+    <logger name="com.examtracker" level="INFO"/>
+    <root level="WARN">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="APPLICATION"/>
+        <appender-ref ref="ERROR"/>
+    </root>
+</configuration>

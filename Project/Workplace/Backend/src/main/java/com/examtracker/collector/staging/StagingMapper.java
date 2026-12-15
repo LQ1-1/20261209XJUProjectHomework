@@ -58,12 +58,12 @@ interface StagingMapper {
         JOIN source_permission r ON r.id=p.live_permission_id AND r.id=t.permission_id AND r.plan_id=p.id
         SET t.status='SUCCESS',t.phase='FINISHED',t.reason='RECOVERED_LOCAL',t.finished_at=#{now}
         WHERE t.status='INTERRUPTED' AND t.phase='VALIDATING' AND t.purpose='COLLECTION'
-          AND b.status='READY' AND b.complete AND b.parser_config_hash=p.live_hash AND t.config_hash=p.live_hash
+          AND b.status='READY' AND b.purged_at IS NULL AND b.complete AND b.parser_config_hash=p.live_hash AND t.config_hash=p.live_hash
           AND p.enabled AND s.enabled AND c.enabled AND e.enabled AND brand.enabled AND lang.enabled
           AND r.allow_access AND r.allow_extract AND r.allow_storage AND r.allow_display AND r.revoked_at IS NULL
           AND (r.expires_at IS NULL OR r.expires_at>#{now}) AND s.interval_days>=r.minimum_days
-          AND b.record_count=(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id)
-          AND b.valid_count=(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id AND validation_status='VALID')
+          AND b.record_count-b.removed_rows=(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id)
+          AND b.valid_count-b.removed_rows=(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id AND validation_status='VALID')
         """)
     int restoreValidated(Instant now);
 
@@ -71,9 +71,9 @@ interface StagingMapper {
         UPDATE collection_batch b JOIN collection_task t ON b.task_id=t.id
         SET b.complete=FALSE,b.status='QUARANTINED',b.reason='INTERRUPTED_OR_INCOMPLETE',
             b.version=b.version+1,b.updated_at=#{now}
-        WHERE b.status='STAGING' OR (b.status='READY' AND
+        WHERE b.status='STAGING' OR (b.status='READY' AND b.purged_at IS NULL AND
            (t.status IN ('FAILED','CANCELLED') OR t.status='INTERRUPTED' AND t.phase IN ('STAGING','VALIDATING')
-            OR b.record_count<>(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id)))
+            OR b.record_count-b.removed_rows<>(SELECT COUNT(*) FROM exam_staging WHERE batch_id=b.id)))
         """)
     int isolateInterrupted(Instant now);
 }

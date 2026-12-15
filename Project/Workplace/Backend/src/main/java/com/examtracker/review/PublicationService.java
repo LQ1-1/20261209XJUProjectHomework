@@ -47,6 +47,7 @@ class PublicationService {
     }
 
     void apply(Batch b, Analysis a, String zone, Long actor) {
+        var duplicates = new ArrayList<Long>();
         for (var group : a.groups().entrySet()) {
             Long id = a.matches().get(group.getKey());
             var current = id == null ? null : sessions.get(id);
@@ -93,6 +94,7 @@ class PublicationService {
                 if (current.data().windows().equals(List.copyOf(windows.values()))
                         && db.linked(id,b.verificationId()) == 1) {
                     db.mark(id,b.verificationId(),0,b.observedAt());
+                    if (actor == null) valid.forEach(row -> duplicates.add(row.id()));
                     continue;
                 }
             }
@@ -103,6 +105,8 @@ class PublicationService {
                     List.copyOf(windows.values()),old == null ? null : old.version());
             sessions.publish(id,input,actor,b.verificationId(),b.observedAt());
         }
+
+        if (!duplicates.isEmpty()) db.removed(b.id(),db.discardDuplicates(b.id(),duplicates));
 
         // A malformed row can be a previously known session. Do not count it as a disappearance.
         if (b.valid() == b.total()) {

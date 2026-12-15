@@ -65,7 +65,7 @@ interface ReviewMapper {
     @Select("""
         SELECT b.id,b.task_id,b.plan_id,b.source_id,b.country_id,b.type_id,b.parser_config_hash,
                t.permission_id,v.id AS verification_id,v.state,v.archive_timezone,d.source_url,COALESCE(b.observed_at,b.created_at) AS observed_at,
-               b.record_count,b.valid_count,b.version,b.handling
+               b.record_count,b.valid_count,b.version,b.handling,b.removed_rows
         FROM reviewable_batch b JOIN collection_task t ON t.id=b.task_id
         JOIN data_source d ON d.id=b.source_id
         JOIN source_verification v ON v.source_id=b.source_id AND v.country_id=b.country_id
@@ -84,7 +84,7 @@ interface ReviewMapper {
             OR g.id<>p.live_permission_id OR g.revoked_at IS NOT NULL OR g.expires_at<=#{now}
             OR b.created_at<s.recheck_after)
         """)
-    void cancelUnavailable(Instant now);
+    int cancelUnavailable(Instant now);
 
     @Select("SELECT task_id FROM collection_batch WHERE id=#{id}")
     Long taskId(long id);
@@ -92,7 +92,7 @@ interface ReviewMapper {
     @Select("""
         SELECT b.id FROM collection_batch b JOIN source_plan p ON p.id=b.plan_id
         JOIN collection_scope s ON s.id=p.scope_id
-        WHERE b.id=#{id} AND b.version=#{version} AND b.handling=#{handling}
+        WHERE b.id=#{id} AND b.version=#{version} AND b.handling=#{handling} AND b.purged_at IS NULL
           AND (s.recheck_after IS NULL OR s.recheck_after<=b.created_at) FOR UPDATE
         """)
     Long lockBatch(Batch b);
@@ -114,8 +114,20 @@ interface ReviewMapper {
         """)
     boolean newer(Batch b);
 
-    @Update("UPDATE collection_batch SET handling=#{state},version=version+1 WHERE id=#{id}")
-    void handle(long id, String state);
+    @Update("UPDATE collection_batch SET handling=#{state},updated_at=#{now},version=version+1 WHERE id=#{id}")
+    void handle(long id, String state, Instant now);
+
+    @Delete("""
+        <script>
+        DELETE FROM exam_staging WHERE batch_id=#{batchId} AND validation_status='VALID'
+          AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND NOT EXISTS(SELECT 1 FROM review_task r WHERE r.staging_id=exam_staging.id AND r.batch_id=#{batchId})
+        </script>
+        """)
+    int discardDuplicates(long batchId, List<Long> ids);
+
+    @Update("UPDATE collection_batch SET removed_rows=removed_rows+#{count} WHERE id=#{batchId}")
+    void removed(long batchId, int count);
 
     @Select("""
         SELECT id,normalized_data,validation_status FROM exam_staging WHERE batch_id=#{id}
@@ -193,7 +205,7 @@ interface ReviewMapper {
           AND b.status='READY' AND b.handling='APPLIED' AND t.purpose='COLLECTION'
           AND t.plan_id=b.plan_id AND t.config_hash=b.parser_config_hash
         """)
-    void verifyCommits(Instant now);
+    int verifyCommits(Instant now);
 
     @Update("UPDATE exam_session_source SET last_verified_at=#{now} WHERE session_id=#{id} AND verification_id IS NULL")
     int confirm(long id, Instant now);
