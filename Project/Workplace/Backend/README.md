@@ -140,5 +140,34 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 - 经核实的 YAML 模板放在 `src/main/resources/templates/datasource/{品牌}/` 下。每份包含唯一 id、正整数 version、国家代码 countries、考试类型名称 examTypes 和 defaults。结构参考[仅测试使用的模板](src/test/resources/templates/datasource/test/fixture.yaml)。生产模板待 B10 核实，目录为空时不预置任何授权。
 - 草稿指定 templateId 和 templateVersion 时，custom 按字段覆盖模板，rules 按键合并。custom 为空恢复该版本默认值。不选模板时 custom 直接提供完整请求地址、国家过滤规则、解析格式、映射规则、日期格式及可选时区。启动只比较版本。查看新版默认值后，管理员可保留现有配置、忽略、恢复默认或将覆盖项随新版保存为草稿。
 - 修改名称或备注保持测试结果。修改解析规则、时区或日期格式要重测，修改请求地址、参数或国家过滤还要重审。权限收紧可立即暂停同一目标。组合停用会隐藏对应场次，重新启用后需更新核验。普通人工引用独立于采集授权。
-- [SourceService](src/main/java/com/examtracker/datasource/SourceService.java) 的 onlineTest、completeOnlineTest、active 仅供后端调用。B06 仍须在请求前复核授权，执行目标地址校验及冷却预占，B07 负责解析。当前未提供外站访问、样本解析或通过 HTTP 写入测试结果的能力。未取得真实在线验证时无法发布。隔离测试通过内部接口验证状态流转。
+- [SourceService](src/main/java/com/examtracker/datasource/SourceService.java) 的 onlineTest、completeOnlineTest、active 仅供后端调用。B06 在请求前复核授权并预占访问资格，B07 负责解析。客户端不能通过 HTTP 写入测试结果。未取得真实在线验证时无法发布。隔离测试通过内部接口验证状态流转。
 - 明确无记录进入 PENDING_FIRST_RECORD，首次有效记录进入 PENDING_REVIEW。B08 审核通过前自动场次不会出现在公开查询。自动来源引用必须关联相同来源、国家和生效配置哈希的已批准 verification_id。
+
+## B06 集中采集与调度
+
+启动时 Flyway 应用 [V8 迁移](src/main/resources/db/migration/V8__collection_dispatch.sql)。已登记 V6 基线的库会先执行 V7，再执行 V8。已有 V7 的库只需继续启动新版后端。不要手动重复导入脚本。V8 不预置来源、授权或业务样本。已有启用计划从迁移时刻后的下一个周期开始。
+
+**当前运行边界**　生产环境尚未提供 B07 的 [CollectionProcessor](src/main/java/com/examtracker/collector/CollectionProcessor.java) 实现。此时调度状态可查，触发接口返回 503，后台不发送网络请求。测试使用内存传输层和隔离样本。接入处理器前须确认真实来源授权。
+
+### 管理接口
+
+路径相对于 `/api/v1/admin/sources/{id}/dispatch`，id 是来源计划 ID。沿用管理员会话，POST 需 CSRF。时间使用 UTC。
+
+| 请求 | 行为 |
+|---|---|
+| GET 根路径 | 返回 processorReady 及 state。schedule 包含计划时间、连续失败次数及暂停原因。collection 和 onlineTest 分别按生效地址和草稿地址显示共享访问记录，包含 lastAttemptAt、lastSuccessAt、nextAllowedAt、lastHttpStatus。尚无记录时为 null。recent 最多 20 条任务。 |
+| POST /ONLINE_TEST | 以 JSON 提交当前计划版本，例如 `{"version":3}`。使用已审核的当前草稿。 |
+| POST /COLLECTION | 同样提交 version，使用已启用的生效配置。 |
+
+处理器就绪后，排队或合并返回 202 和任务信息。版本或权限失效返回 409。网址仍在冷却且无法合并时返回 429。再次 GET 可核对执行状态。任务的 requestId 相同表示共用一次访问。管理员核实暂停原因并修正配置或权限后，可显式重新启用计划，冷却仍保留。
+
+### 执行与恢复
+
+- 首版使用单个后端进程。启动时读取 V1 的 `collection.*` 参数。默认每 60 秒检查本地计划，并发 3（1–10），等待队列 100。工作线程从 MySQL 挑选任务，线程池满时未预占任务仍留在库中。在线测试和手动采集优先，其次首次启用，再次为周期和重试。等待满一小时按最高优先级排序。
+- [RequestGate](src/main/java/com/examtracker/collector/RequestGate.java) 在短事务内同时取得任务、主机和网址的访问资格。提交后才发出请求。规范化仅用于限频，查询参数保持原顺序。共享请求取更长的最低间隔，同一主机同时只发一次请求，间隔至少 10 秒。停启、失败、中断均保留网址冷却。
+- [HTTP 传输](src/main/java/com/examtracker/collector/PublicHttpTransport.java) 当前只允许标准端口的 HTTP(S) 域名，连接时检查解析地址，不跟随重定向，不自动重试。连接超时 5 秒，读取超时 10 秒，正文上限 2 MiB。原文只交给内存中的处理器。正式来源若需其他策略须单独评审。
+- HTTP 429 和临时错误至少等待 24 小时，并遵守更长的 Retry-After。连续三次临时错误、拒绝访问或结构异常会暂停对应正式计划。停用、撤权或草稿测试许可过期后停止分发。仅编辑草稿不影响仍获准的生效配置。
+- 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07、B08 需依据批次和发布记录处理这些标记，当前不自动恢复本地写入。
+- 解析器仅处理传入内容，写入暂存、校验或发布前应在对应事务内调用 checkpoint.enter 复核许可。在线测试由调度器按原许可回写，解析器不得自行联网或把 HTTP 200 直接当成成功。
+
+按 B01 使用专用空测试库运行 `./mvnw clean verify`。[调度测试](src/test/java/com/examtracker/collector/DispatchTest.java) 包含跨线程真实事务，测试时不要并行运行其他使用同一库的进程。

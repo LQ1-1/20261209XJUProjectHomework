@@ -3,6 +3,7 @@ package com.examtracker.datasource;
 import com.examtracker.admin.AdminMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ public class SourceService {
     private final ObjectMapper json;
     private final AdminMapper audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public List<Scope> scopes() { return mapper.scopes(); }
 
@@ -54,6 +56,7 @@ public class SourceService {
         }
         var saved = mapper.byPair(input.countryId(), input.typeId());
         audit.log(actor, "COLLECTION_SCOPE_SAVE", saved.id());
+        events.publishEvent(new ScopeChanged(saved, previous != null && previous.enabled()));
         return saved;
     }
 
@@ -220,7 +223,7 @@ public class SourceService {
         if (requireTest && (test == null || !config.hash().equals(test.hash())
                 || test.outcome() == null || test.outcome() == Outcome.FAILED)) throw conflict();
         return new Permit(purpose, plan.getId(), plan.getVersion(), scope.version(), plan.getSourceId(), scope.countryId(),
-                scope.typeId(), scope.intervalDays(), config.settings(), config.hash(), grant.id());
+                scope.typeId(), scope.intervalDays(), config.settings(), config.hash(), grant.id(), grant.minimumDays());
     }
 
     private Detail detail(SourcePlan plan, Scope scope) {
@@ -254,7 +257,9 @@ public class SourceService {
         if (actor != null) plan.setUpdatedBy(actor);
         if (mapper.updateById(plan) != 1) throw conflict();
         audit.log(actor, action, plan.getId());
-        return detail(plan, mapper.scope(plan.getScopeId()));
+        var saved = detail(plan, mapper.scope(plan.getScopeId()));
+        events.publishEvent(new PlanChanged(saved, action));
+        return saved;
     }
 
     private Snapshot read(String value) {
