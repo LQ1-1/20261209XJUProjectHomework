@@ -2,6 +2,10 @@ package com.examtracker;
 
 import com.examtracker.admin.AdminMapper;
 import com.examtracker.admin.AdminService;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -38,6 +42,17 @@ class AdminAccessTest {
         return (MockHttpSession) mvc.perform(post("/api/v1/auth/login").with(csrf())
                         .param("username", username).param("password", password))
                 .andExpect(status().isNoContent()).andReturn().getRequest().getSession(false);
+    }
+
+    @Test
+    void servletErrorDispatchPreservesValidationStatus() throws Exception {
+        // MockMvc does not run the container's second dispatch to /error.
+        var base = "http://127.0.0.1:" + context.getEnvironment().getRequiredProperty("local.server.port");
+        try (var client = HttpClient.newHttpClient()) {
+            var request = HttpRequest.newBuilder(URI.create(base + "/api/v1/public/exams?page=0")).build();
+            assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(400);
+        }
+        mvc.perform(get("/error")).andExpect(status().isUnauthorized());
     }
 
     @Test

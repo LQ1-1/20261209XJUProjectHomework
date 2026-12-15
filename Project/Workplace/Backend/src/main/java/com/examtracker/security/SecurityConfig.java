@@ -2,6 +2,7 @@ package com.examtracker.security;
 
 import com.examtracker.admin.AdminMapper;
 import com.examtracker.audit.AuditService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,6 +32,8 @@ public class SecurityConfig {
     @ConditionalOnWebApplication
     SecurityFilterChain security(HttpSecurity http, AdminMapper admins, AuditService audit) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
+                        // Preserve the original status on servlet error dispatches. Direct /error requests remain denied.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/public/**").permitAll()
                         .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/settings/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/**", "/api/v1/auth/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
