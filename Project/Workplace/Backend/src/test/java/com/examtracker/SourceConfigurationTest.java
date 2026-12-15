@@ -235,6 +235,7 @@ class SourceConfigurationTest extends SessionFixture {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String root = "/api/v1/admin/sources/" + plan.id();
         mvc.perform(get(root)).andExpect(status().isUnauthorized());
+        mvc.perform(get(root + "/dispatch")).andExpect(status().isUnauthorized());
         String temporary = UUID.randomUUID().toString();
         var admin = admins.create(actor, "editor", temporary);
         String password = UUID.randomUUID().toString();
@@ -244,6 +245,13 @@ class SourceConfigurationTest extends SessionFixture {
                 .andExpect(status().isNoContent()).andReturn().getRequest().getSession(false);
         mvc.perform(get(root).session(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.draft.input.name").value("Official"));
+        mvc.perform(get(root + "/dispatch").session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.processorReady").value(false))
+                .andExpect(jsonPath("$.state.recent").isEmpty());
+        mvc.perform(post(root + "/dispatch/ONLINE_TEST").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post(root + "/dispatch/ONLINE_TEST").session(session).with(csrf())
+                .contentType("application/json").content("{\"version\":0}"))
+                .andExpect(status().isServiceUnavailable());
         mvc.perform(post(root + "/review").session(session)).andExpect(status().isForbidden());
         mvc.perform(post(root + "/review").session(session).with(csrf()).contentType("application/json").content("""
                 {"version":0,"access":true,"extract":true,"storage":true,"display":true,

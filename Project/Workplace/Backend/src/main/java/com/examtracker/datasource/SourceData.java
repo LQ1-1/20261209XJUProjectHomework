@@ -65,5 +65,8 @@ public final class SourceData {
                          Template availableTemplate, Integer ignoredVersion, long version) {}
     public record TemplateUpdate(long planId, String templateId, int currentVersion, int availableVersion) {}
     public record Permit(Purpose purpose, long planId, long planVersion, long scopeVersion, long sourceId, long countryId,
-                         long typeId, int intervalDays, Settings settings, String hash, long permissionId) {}
+                         long typeId, int intervalDays, Settings settings, String hash, long permissionId, int minimumDays) {}
+
+    public record PlanChanged(Detail plan, String action) {}
+    public record ScopeChanged(Scope scope, boolean previouslyEnabled) {}
 }
