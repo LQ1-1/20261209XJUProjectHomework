@@ -1,4 +1,9 @@
 export default {
+  needRule: 'Add at least one parsing rule to the draft.',
+  sources: 'Sources', sampleSize: 'Select a non-empty sample up to 2 MiB.', cooling: 'URL cooling down. Refresh the status before retrying.',
+  notReady: 'The collection processor is unavailable.', cacheMissing: 'No matching cache. It may have expired.',
+  sourceUrl: 'Use HTTP or HTTPS URLs without credentials or fragments.', pastExpiry: 'Choose a future UTC time.',
+  inheritDefault: 'To remove a default rule or time zone, switch to custom configuration.',
   title: 'Administration', login: 'Sign in', logout: 'Sign out', passwordChange: 'Change password',
   username: 'Username', password: 'Password', old: 'Current password', new: 'New password', confirm: 'Confirm password',
   required: 'Change the temporary password before continuing.', changed: 'Password changed. Sign in again.',
