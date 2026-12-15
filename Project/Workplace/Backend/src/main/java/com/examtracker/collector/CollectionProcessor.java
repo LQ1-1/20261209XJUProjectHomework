@@ -12,5 +12,8 @@ public interface CollectionProcessor {
         void enter(Phase phase);
     }
 
+    // Local restart reconciliation only. Never refetch a response.
+    default void recover() {}
+
     Outcome process(long taskId, Permit permit, byte[] body, Checkpoint checkpoint);
 }

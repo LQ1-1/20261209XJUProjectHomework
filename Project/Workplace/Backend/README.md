@@ -147,7 +147,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 启动时 Flyway 应用 [V8 迁移](src/main/resources/db/migration/V8__collection_dispatch.sql)。已登记 V6 基线的库会先执行 V7，再执行 V8。已有 V7 的库只需继续启动新版后端。不要手动重复导入脚本。V8 不预置来源、授权或业务样本。已有启用计划从迁移时刻后的下一个周期开始。
 
-**当前运行边界**　生产环境尚未提供 B07 的 [CollectionProcessor](src/main/java/com/examtracker/collector/CollectionProcessor.java) 实现。此时调度状态可查，触发接口返回 503，后台不发送网络请求。测试使用内存传输层和隔离样本。接入处理器前须确认真实来源授权。
+**当前运行边界**　B07 已接入 [CollectionProcessor](src/main/java/com/examtracker/collector/CollectionProcessor.java)。正常启动会检查本地计划，已启用且获授权的来源可发出真实请求。没有启用计划时不进行周期采集。可用 `EXAMTRACKER_COLLECTION_ENABLED=false` 暂停调度器和在线触发，此时可查状态，触发接口返回 503，仍可手动预览。测试使用隔离库和内存传输层。
 
 ### 管理接口
 
@@ -167,7 +167,46 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 - [RequestGate](src/main/java/com/examtracker/collector/RequestGate.java) 在短事务内同时取得任务、主机和网址的访问资格。提交后才发出请求。规范化仅用于限频，查询参数保持原顺序。共享请求取更长的最低间隔，同一主机同时只发一次请求，间隔至少 10 秒。停启、失败、中断均保留网址冷却。
 - [HTTP 传输](src/main/java/com/examtracker/collector/PublicHttpTransport.java) 当前只允许标准端口的 HTTP(S) 域名，连接时检查解析地址，不跟随重定向，不自动重试。连接超时 5 秒，读取超时 10 秒，正文上限 2 MiB。原文只交给内存中的处理器。正式来源若需其他策略须单独评审。
 - HTTP 429 和临时错误至少等待 24 小时，并遵守更长的 Retry-After。连续三次临时错误、拒绝访问或结构异常会暂停对应正式计划。停用、撤权或草稿测试许可过期后停止分发。仅编辑草稿不影响仍获准的生效配置。
-- 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07、B08 需依据批次和发布记录处理这些标记，当前不自动恢复本地写入。
+- 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07 对完整且仍获准的本地验证结果做恢复，无法确认完整性的批次隔离。发布事务留给 B08 核验。
 - 解析器仅处理传入内容，写入暂存、校验或发布前应在对应事务内调用 checkpoint.enter 复核许可。在线测试由调度器按原许可回写，解析器不得自行联网或把 HTTP 200 直接当成成功。
 
 按 B01 使用专用空测试库运行 `./mvnw clean verify`。[调度测试](src/test/java/com/examtracker/collector/DispatchTest.java) 包含跨线程真实事务，测试时不要并行运行其他使用同一库的进程。
+
+## B07 HTML、JSON 解析与暂存
+
+启动时 Flyway 自动执行 [V9 迁移](src/main/resources/db/migration/V9__collection_staging.sql)。已有 V6 基线的库会顺序应用 V7、V8、V9。V8 库只需应用 V9，不重复运行基线脚本。迁移只建立批次、暂存表和待审核批次视图，不生成场次或启用来源。
+
+### 配置 rules
+
+[解析器](src/main/java/com/examtracker/parser/ScheduleParser.java) 读取最多 2 MiB 的 UTF-8 单页响应。countryFilter 设为本组合的两位国家代码，format 为 HTML 或 JSON，datePattern 使用 Java 日期格式，例如 `uuuu-MM-dd`。ADAPTER 暂未接入。以下均为规则写法，使用时应根据已获准的目标页面调整。
+
+| 键 | HTML 示例 | JSON 示例 | 约定 |
+|---|---|---|---|
+| rows | `.exam` | `data.items` | 必填。相对于文档定位全部场次行。JSON 要求数组。 |
+| country、examName | `::attr(data-country)`、`h3` | `country`、`name` | 必填。先比较国家，再精确匹配考试类型名称。其他国家不提取城市和报名字段。 |
+| date、dateEnd | `time::attr(datetime)`、`.end` | `start`、`end` | date 必填。截止列仅指考试结束日。禁止配置报名截止字段。 |
+| total、complete | `.result-count`、`#complete` | `count`、`complete` | total 是过滤前行数。非空页面须能校验 total 或完整标记 complete，已配置的条件须全部成立。 |
+| empty、next、blocked | `.no-results`、`a.next`、`.challenge` | `empty`、`hasMore`、`blocked` | 空列表需明确 empty 或 total 为 0。下一页或访问挑战导致隔离，不自动跟进。 |
+| city、cityOmitted、center、level、status | `.city`、`.national`、`.venue`、`.level`、`.status` | 同名键 | 城市未公布须有明确标记。未知城市、等级不匹配、状态变化等留待核实。 |
+| windows | `.window` | `registrations` | 每个报名窗口单独映射。只有一组报名信息时可省略此键并直接在场次行映射。 |
+
+- HTML 用结构化 CSS 选择器，不使用带括号的伪类。取属性时追加 `::attr(href)`，省略选择器表示当前元素。单字段应只命中一个元素。JSON 使用点分路径、JSON Pointer 或 `$` 表示当前节点。标记在 HTML 中按元素存在判断，在 JSON 中取布尔值。
+- 每个窗口可映射 slotKey、label、openingMode、startDate、startTime、timezone、method、address。枚举与 [SessionData](src/main/java/com/examtracker/exam/session/SessionData.java) 一致。批次识别键或说明缺失时需审核。时刻仅接受 HH:mm，时区优先用原文，其次用经过核实的来源默认值。相对报名地址按请求网址解析，新域名需审核。
+- 每页上限 2000 行，每场至多 100 个窗口，目标窗口合计至多 5000 个。解析器不联网。未确认完整、无法判断国家、结构错误和全部考试日期不可用均不能通过在线验证。明确没有目标记录时可返回 CONFIRMED_EMPTY。非空在线测试至少要有一条有效记录。
+
+### 样本与正式数据
+
+两级管理员使用 `/api/v1/admin/sources/{id}/sample`，沿用会话和 CSRF。POST 带查询参数 version，对应保存后的草稿版本。响应包含完整性、异常原因、行数、有效数和前 50 条标准化记录。
+
+| 请求 | 行为 |
+|---|---|
+| POST 根路径 | 直接提交文本或文件字节。支持 text/plain、text/html、application/json、application/octet-stream。仅内存预览，不需要线上权限，不写入验证凭据。 |
+| POST /reparse | 使用当前规则重跑同一目标的手动样本。 |
+| POST /online-preview | 重新核对草稿及在线许可后预览已通过在线测试的缓存。不会发起新请求。 |
+| DELETE 根路径 | 清除本计划手动及在线样本。 |
+
+手动和在线缓存各保留最多 16 个计划，30 分钟失效，重启即清空。过期或无匹配样本返回 404。首次正式任务可消费同计划、配置哈希、组合版本与许可的在线缓存一次，重新运行解析及暂存。缓存命中时 requestId 为空，外站访问时钟保持原值。在线测试入口仍为 B06 的 POST /dispatch/ONLINE_TEST。
+
+[BatchWriter](src/main/java/com/examtracker/collector/staging/BatchWriter.java) 在同一事务内写入 collection_batch 和 exam_staging，并核对行数。未知城市不会写入字典。暂存只保留选定的标准化字段和问题代码。reviewable_batch 仅包含任务成功且完整的批次，异常行仍需单独审核。B08 处理前还须复核生效授权、批次和配置版本。B07 不写入正式场次，不执行首审或自动发布。
+
+验证方式见 B01。[解析及预览测试](src/test/java/com/examtracker/ScheduleParserTest.java)与[调度及暂存测试](src/test/java/com/examtracker/collector/DispatchTest.java)均使用专用测试数据库。

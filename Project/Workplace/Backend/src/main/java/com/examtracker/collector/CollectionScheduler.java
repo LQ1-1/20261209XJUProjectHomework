@@ -4,6 +4,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -28,12 +29,16 @@ class CollectionScheduler {
     private final ThreadPoolTaskScheduler timer = new ThreadPoolTaskScheduler();
     private final ThreadPoolTaskExecutor pool = new ThreadPoolTaskExecutor();
     private volatile CollectionProcessor processor;
+    @Value("${examtracker.collection.enabled:true}")
+    private boolean enabled = true;
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
+        if (!enabled) return;
         service.recover();
         var installed = processors.getIfAvailable();
         if (installed == null) return;
+        installed.recover();
         int size = Math.clamp(db.setting("concurrency"), 1, 10);
         pool.setCorePoolSize(size);
         pool.setMaxPoolSize(size);
