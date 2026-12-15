@@ -47,7 +47,7 @@ class SearchService {
         windows.forEach(w -> originIds.add(w.sessionId()));
         var references = mapper.citations(List.copyOf(originIds), admin).stream()
                 .collect(Collectors.groupingBy(Citation::sessionId));
-        Instant threshold = now.minus(mapper.reviewDays(), ChronoUnit.DAYS);
+        long manualDays = mapper.reviewDays();
         var cards = new ArrayList<Card>();
         for (var row : rows) {
             boolean archived = !row.archiveAt().isAfter(now);
@@ -59,15 +59,18 @@ class SearchService {
                 batches.add(new Batch(w.slotKey(), w.label(), w.openingMode(), w.startDate(), w.startTime(),
                         w.timezone(), w.method(), w.address(), w.sessionId() != row.id(), query.matches(w.startDate())));
             }
+            boolean pending = false;
             var sources = new LinkedHashMap<String, Source>();
             for (var origin : origins) {
                 for (var ref : references.getOrDefault(origin, List.of())) {
+                    pending |= ref.pending();
+                    Instant threshold = now.minus(ref.intervalDays() == null ? manualDays : ref.intervalDays(), ChronoUnit.DAYS);
                     var source = new Source(ref.url(), ref.verifiedAt(), !archived && ref.verifiedAt().isBefore(threshold));
                     sources.merge(ref.url(), source, (a, b) -> a.lastVerifiedAt().isAfter(b.lastVerifiedAt()) ? a : b);
                 }
             }
             boolean stale = sources.values().stream().anyMatch(Source::stale);
-            cards.add(new Card(row, archived, archived ? "ARCHIVED" : stale ? "STALE" : "FRESH",
+            cards.add(new Card(row, archived, archived ? "ARCHIVED" : pending ? "PENDING_REVIEW" : stale ? "STALE" : "FRESH",
                     batches, List.copyOf(sources.values())));
         }
         return new Page(total, query.page(), query.size(), cards, facets);

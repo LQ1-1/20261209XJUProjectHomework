@@ -71,8 +71,17 @@ interface SessionMapper extends BaseMapper<ExamSession> {
         """)
     void cite(long id, String url, Instant verified);
 
+    @Insert("""
+        INSERT INTO exam_session_source(session_id,source_id,last_verified_at,verification_id)
+        SELECT #{id},v.source_id,#{at},v.id FROM source_verification v
+        JOIN exam_session s ON s.id=#{id} AND s.country_id=v.country_id
+        WHERE v.id=#{verification} AND v.state='APPROVED'
+        ON DUPLICATE KEY UPDATE last_verified_at=#{at},verification_id=#{verification},missing_count=0
+        """)
+    void citeVerified(long id, long verification, Instant at);
+
     @Insert("INSERT INTO exam_change_history(session_id,version,actor_id,snapshot) VALUES(#{id},#{version},#{actor},#{snapshot})")
-    void record(long id, long version, long actor, String snapshot);
+    void record(long id, long version, Long actor, String snapshot);
 
     @Select("SELECT version,actor_id,created_at,snapshot FROM exam_change_history WHERE session_id=#{id} ORDER BY version DESC")
     List<Revision> history(long id);

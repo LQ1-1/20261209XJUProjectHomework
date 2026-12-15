@@ -23,7 +23,7 @@ public class DirectoryWriter {
         return row;
     }
 
-    public <T extends VersionedEntity> T save(BaseMapper<T> mapper, T row, Long version, long actor, String kind) {
+    public <T extends VersionedEntity> T save(BaseMapper<T> mapper, T row, Long version, Long actor, String kind) {
         boolean create = row.getId() == null;
         if (create != (version == null)) throw new ResponseStatusException(BAD_REQUEST);
         row.setUpdatedBy(actor);

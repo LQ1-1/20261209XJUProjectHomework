@@ -13,10 +13,12 @@ interface StagingMapper {
 
     @Insert("""
         INSERT INTO collection_batch(task_id,plan_id,source_id,country_id,type_id,parser_config_hash,
-                                     record_count,valid_count,issue_count,created_at,updated_at)
+                                     record_count,valid_count,issue_count,created_at,updated_at,observed_at)
         SELECT t.id,t.plan_id,#{p.sourceId},#{p.countryId},#{p.typeId},t.config_hash,
-               #{total},#{valid},#{total}-#{valid},#{now},#{now}
-        FROM collection_task t WHERE t.id=#{task} AND t.plan_id=#{p.planId} AND t.config_hash=#{p.hash}
+               #{total},#{valid},#{total}-#{valid},#{now},#{now},
+               IF(t.request_id IS NULL,r.last_success_at,#{now})
+        FROM collection_task t LEFT JOIN source_request_state r ON r.normalized_url_hash=t.normalized_url_hash
+        WHERE t.id=#{task} AND t.plan_id=#{p.planId} AND t.config_hash=#{p.hash}
           AND t.permission_id=#{p.permissionId} AND t.status='RUNNING' AND t.phase='STAGING'
           AND t.purpose='COLLECTION'
         """)

@@ -6,6 +6,8 @@ import com.examtracker.datasource.SourceData.Permit;
 // B07 supplies this bean. Processing never initiates a network request.
 // Call checkpoint before each local write, in the same transaction as the write.
 public interface CollectionProcessor {
+    record BatchReady(long taskId) {}
+
     enum Phase { STAGING, VALIDATING, PUBLISHING, FINISHED }
 
     interface Checkpoint {
