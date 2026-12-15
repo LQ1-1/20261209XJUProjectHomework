@@ -1,6 +1,7 @@
 package com.examtracker.collector;
 
 import com.examtracker.datasource.SourceData.Outcome;
+import com.examtracker.datasource.SourceData.Purpose;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,10 +27,12 @@ class CollectionWorker {
     private final DispatchService service;
     private final RequestGate gate;
     private final CollectionTransport transport;
+    private final SampleCache cache;
 
     @Transactional(propagation = Propagation.NEVER)
     public boolean runOne(CollectionProcessor processor) {
         var first = db.candidate(service.now());
+        if ((first == null || first.priority() > 1) && processCached(processor)) return true;
         if (first == null) return false;
         var participants = db.pending(first.urlHash(), service.now()).stream()
                 .map(gate::eligible).filter(Objects::nonNull).toList();
@@ -44,6 +47,20 @@ class CollectionWorker {
         }
         execute(reservation, processor);
         return true;
+    }
+
+    private boolean processCached(CollectionProcessor processor) {
+        var plans = cache.available();
+        if (plans.isEmpty()) return false;
+        for (var task : db.firstRuns(plans)) {
+            var consumer = gate.eligible(task);
+            if (consumer == null) continue;
+            byte[] bytes = cache.take(consumer.permit());
+            if (bytes == null || db.claimCached(task.id()) != 1) continue;
+            if (valid(consumer, "PARSING")) process(consumer, processor, bytes, null, service.now());
+            return true;
+        }
+        return false;
     }
 
     private void execute(Reservation r, CollectionProcessor processor) {
@@ -80,7 +97,10 @@ class CollectionWorker {
             for (var task : db.running(r.id())) {
                 var consumer = original.computeIfAbsent(task.id(), ignored -> gate.eligible(task));
                 if (consumer == null || !valid(consumer, "PARSING")) continue;
-                success |= process(consumer, processor, response, error, retry);
+                boolean passed = process(consumer, processor, response == null ? null : response.body(), error, retry);
+                if (passed && task.purpose() == Purpose.ONLINE_TEST)
+                    cache.verified(consumer.permit(), response.body());
+                success |= passed;
             }
         } finally {
             gate.received(r, code, retry, success);
@@ -100,13 +120,13 @@ class CollectionWorker {
         }
     }
 
-    private boolean process(Consumer c, CollectionProcessor processor, CollectionTransport.Response response,
+    private boolean process(Consumer c, CollectionProcessor processor, byte[] body,
                             String error, Instant retry) {
         var task = c.task();
         try {
             Outcome outcome = Outcome.FAILED;
             if (error == null) {
-                outcome = processor.process(task.id(), c.permit(), response.body().clone(),
+                outcome = processor.process(task.id(), c.permit(), body.clone(),
                         phase -> service.enter(task, phase.name()));
                 if (outcome == null || outcome == Outcome.FAILED) error = "STRUCTURE_CHANGED";
             }

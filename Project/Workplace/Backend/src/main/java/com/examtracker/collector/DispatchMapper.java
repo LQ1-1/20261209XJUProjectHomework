@@ -75,6 +75,22 @@ interface DispatchMapper {
     @Select(TASK + " WHERE t.plan_id=#{id} AND t.purpose=#{purpose} AND t.active_slot=1 FOR UPDATE")
     Task current(long id, Purpose purpose);
 
+    @Select("""
+        <script>
+        """ + TASK + """
+        WHERE t.status='PENDING' AND t.priority=2 AND t.purpose='COLLECTION' AND t.plan_id IN
+        <foreach collection="plans" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY t.scheduled_at, t.id
+        </script>
+        """)
+    List<Task> firstRuns(List<Long> plans);
+
+    @Update("""
+        UPDATE collection_task SET status='RUNNING',phase='PARSING',request_id=NULL
+        WHERE id=#{id} AND status='PENDING' AND priority=2
+        """)
+    int claimCached(long id);
+
     @Select(TASK + " WHERE t.plan_id=#{id} ORDER BY t.id DESC LIMIT 20")
     List<Task> recent(long id);
 
