@@ -1,7 +1,7 @@
 import { ref, shallowRef, watch } from 'vue'
 import { api, HttpError } from './access/session'
 
-function message(e: unknown) {
+export function message(e: unknown) {
   if (e instanceof HttpError) {
     switch (e.status) {
       case 400: return 'invalid'
@@ -9,6 +9,9 @@ function message(e: unknown) {
       case 403: return 'denied'
       case 404: return 'missing'
       case 409: return 'conflict'
+      case 413: return 'sampleSize'
+      case 429: return 'cooling'
+      case 503: return 'notReady'
     }
   }
   return 'failed'

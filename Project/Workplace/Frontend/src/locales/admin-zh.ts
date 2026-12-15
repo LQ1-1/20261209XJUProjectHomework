@@ -1,6 +1,11 @@
 import type en from './admin-en'
 
 export default {
+  needRule: '草稿至少需要一条解析规则。',
+  sources: '来源与采集', sampleSize: '请选择非空且不超过 2 MiB 的样本。', cooling: '地址仍在冷却，请刷新状态后核对。',
+  notReady: '采集处理器当前不可用。', cacheMissing: '没有匹配的缓存，样本可能已过期。',
+  sourceUrl: '请使用不含登录信息和片段的 HTTP 或 HTTPS 地址。', pastExpiry: '请选择未来的 UTC 时间。',
+  inheritDefault: '如需移除默认规则或时区，请切换到自定义配置。',
   title: '管理后台', login: '管理员登录', logout: '退出登录', passwordChange: '修改密码',
   username: '用户名', password: '密码', old: '当前密码', new: '新密码', confirm: '确认新密码',
   required: '首次登录须更改临时密码。', changed: '密码已修改，请重新登录。',

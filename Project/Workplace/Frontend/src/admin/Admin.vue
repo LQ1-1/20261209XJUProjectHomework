@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarDays, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
+import { CalendarDays, Database, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
 import Toolbar from '../shared/Toolbar.vue'
 import { user, restore, logout } from './access/session'
 import { useAction } from './requests'
@@ -9,12 +9,13 @@ import Accounts from './access/Accounts.vue'
 import Credentials from './access/Credentials.vue'
 import Feedback from './Feedback.vue'
 import Dictionary from './catalog/Dictionary.vue'
+import Sources from './sources/Sources.vue'
 import Exams from './exams/Exams.vue'
 import './admin.css'
 
 const { t } = useI18n()
 const { busy, error, run } = useAction()
-const icons = { exams: CalendarDays, geography: MapPin, catalog: Languages, accounts: Users, passwordChange: KeyRound }
+const icons = { exams: CalendarDays, geography: MapPin, catalog: Languages, sources: Database, accounts: Users, passwordChange: KeyRound }
 type Section = keyof typeof icons
 const section = ref<Section>('exams')
 const sections = computed(() => (Object.keys(icons) as Section[]).filter(key =>
@@ -50,6 +51,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       <section class="content">
         <Exams v-if="section === 'exams'" />
         <Dictionary v-else-if="section === 'geography' || section === 'catalog'" :key="section" :geography="section === 'geography'" />
+        <Sources v-else-if="section === 'sources'" />
         <Accounts v-else-if="section === 'accounts' && user.role === 'SUPER_ADMIN'" />
         <Credentials v-else-if="section === 'passwordChange'" />
       </section>

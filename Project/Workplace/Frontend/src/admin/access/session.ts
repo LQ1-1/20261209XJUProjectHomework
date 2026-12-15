@@ -65,9 +65,10 @@ async function authenticated<T>(path: string, method: string, data?: unknown): P
   if (!account || !csrf) throw new HttpError(401)
   const headers = new Headers()
   if (method !== 'GET') headers.set(csrf.headerName, csrf.token)
-  if (data !== undefined) headers.set('Content-Type', 'application/json')
+  const body = data instanceof Blob ? data : JSON.stringify(data)
+  if (body !== undefined) headers.set('Content-Type', body instanceof Blob ? 'application/octet-stream' : 'application/json')
   try {
-    return await request<T>(path, { method, headers, body: JSON.stringify(data) })
+    return await request<T>(path, { method, headers, body })
   } catch (e) {
     if (account === user.value && e instanceof HttpError) {
       if (e.status === 401) clear('expired')
