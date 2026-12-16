@@ -10,3 +10,9 @@
 | 验收 | 记录实际来源地址、权限依据与适用范围。仅有预约入口或无具体考试日期时不建立场次。真实在线测试及首次批量审核通过后才展示。 |
 
 未启用任何国家，未请求登录后信息。不得将考点目录当成正式报名地址，也不得把未选择国家时的空目录当成该国暂无场次的证据。
+
+## 2026-12-16 复核
+
+[考点目录](https://ielts.org/test-centres)仍需选择国家或地区，可继续按城市定位。[考试类型说明](https://ielts.org/take-a-test/test-types)分别列出 IELTS Academic 和 IELTS General Training。两者可使用[可选名称规则](../../Workplace/Backend/README.md#b10-来源接入核对)。仅在确认字段属于这两种考试时使用简写，避免把 UKVI 等其他选项合并。
+
+[IELTS.org 版权声明](https://ielts.org/legal/ielts-copyright-and-trade-mark-statement)说明在其他网站重新发布该站材料须取得书面许可，提交申请本身不构成许可。其他运营方须另查其条款。尚无选定地区、获准的日程地址或使用依据，四项权限均待确认。未建立生产模板，实际在线测试、首审及公开查询待验证。
