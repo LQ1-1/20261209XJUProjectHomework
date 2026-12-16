@@ -1,0 +1,24 @@
+# Candidate only. No permission, enabled plan or real exam data is included.
+id: goethe.sg.dates
+version: 1
+countries: [SG]
+examTypes: [Goethe-Zertifikat]
+defaults:
+  requestUrl: https://www.goethe.de/ins/sg/en/kur/prf/anm.html
+  countryFilter: SG
+  format: ADAPTER
+  datePattern: dd.MM.uuuu
+  rules:
+    adapter: GOETHE_SG
+    rows: items
+    total: count
+    country: country
+    examName: name
+    level: level
+    city: city
+    center: center
+    date: date
+    slotKey: slot
+    label: label
+    method: method
+    address: address

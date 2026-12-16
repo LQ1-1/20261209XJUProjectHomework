@@ -1,7 +1,10 @@
 package com.examtracker.parser;
 
 import com.examtracker.datasource.SourceData.Settings;
+import com.examtracker.datasource.SourceData.Format;
+import com.examtracker.datasource.PagePolicy;
 import com.examtracker.datasource.adapter.ExamLabel;
+import com.examtracker.datasource.adapter.SingaporeAdapter;
 import com.examtracker.exam.session.SessionData.*;
 import com.examtracker.geography.GeographyService;
 import lombok.RequiredArgsConstructor;
@@ -28,20 +31,71 @@ public class ScheduleParser {
     private final ParserDirectory directory;
 
     public ParsedBatch parse(long countryId, long typeId, Settings settings, byte[] bytes) {
+        return parsePages(countryId, typeId, settings, List.of(bytes));
+    }
+
+    private static List<? extends SourceDocument> rows(SourceDocument doc, Settings settings) {
+        return settings.format() == Format.ADAPTER && !settings.rules().containsKey("adapter")
+                ? GroupedScheduleAdapter.rows(doc,settings)
+                : doc.rows(settings.rules().get("rows"));
+    }
+
+    // A positive count authorizes only the next numbered page within the already approved policy.
+    public static int pageCount(Settings settings, byte[] bytes, int number) {
+        try {
+            var policy = PagePolicy.from(settings);
+            if (!policy.enabled()) return 1;
+            var doc = SourceDocument.read(settings, bytes);
+            return checkedCount(settings, policy, doc, rows(doc,settings), number);
+        } catch (JacksonException | CharacterCodingException | IllegalArgumentException
+                 | Selector.SelectorParseException malformed) {
+            return 0;
+        }
+    }
+
+    private static int checkedCount(Settings settings, PagePolicy policy, SourceDocument doc,
+                                    List<? extends SourceDocument> pageRows, int number) {
+        var rules = settings.rules();
+        if (doc.blocked() || doc.marker(rules.get("blocked"))
+                || !Integer.toString(number).equals(doc.value(rules.get("pageNumber")))) return 0;
+        var count = doc.value(rules.get("pageCount"));
+        if (count == null || !count.matches("[1-9]|10")) return 0;
+        int pages = Integer.parseInt(count);
+        if (pages < number || pages > policy.maximum()) return 0;
+        int size = pageRows.size();
+        if (size > 2000 || pages > 1 && size == 0 || completeness(doc,rules,size,number < pages) != null)
+            return 0;
+        return pages;
+    }
+
+    public ParsedBatch parsePages(long countryId, long typeId, Settings settings, List<byte[]> pages) {
+        if (pages.isEmpty() || pages.size() > 10 || pages.stream().mapToLong(p -> p.length).sum() > SourceDocument.MAX_BYTES)
+            return rejected("PAGE_LIMIT");
         var target = directory.target(countryId, typeId);
         if (target == null || !target.country().equalsIgnoreCase(settings.countryFilter()))
             return rejected("SCOPE_MISMATCH");
         try {
-            var doc = SourceDocument.read(settings.format(), bytes);
             var rules = settings.rules();
-            if (doc.blocked() || doc.marker(rules.get("blocked"))) return rejected("ACCESS_CHALLENGE");
+            if (rules.containsKey("adapter") && !SingaporeAdapter.valueOf(rules.get("adapter"))
+                    .supports(settings,target.brand(),target.examName())) return rejected("SCOPE_MISMATCH");
             if (!rules.keySet().containsAll(Set.of("rows", "country", "examName", "date")))
                 return rejected("MISSING_RULE");
             var mode = ExamLabel.Mode.valueOf(rules.getOrDefault("examLabelMode", "EXACT"));
             if (!mode.supports(target.brand(), target.examName())) return rejected("LABEL_SCOPE_MISMATCH");
-            var rows = doc.rows(rules.get("rows"));
-            if (rows.size() > 2000) return rejected("ROW_LIMIT");
-            String failure = completeness(doc, rules, rows.size());
+            var rows = new ArrayList<SourceDocument>();
+            var policy = PagePolicy.from(settings);
+            String failure = null;
+            for (int i=0; i<pages.size(); i++) {
+                byte[] bytes = pages.get(i);
+                var doc = SourceDocument.read(settings, bytes);
+                if (doc.blocked() || doc.marker(rules.get("blocked"))) return rejected("ACCESS_CHALLENGE");
+                var pageRows = rows(doc, settings);
+                int count = policy.enabled() ? checkedCount(settings,policy,doc,pageRows,i+1) : 1;
+                if (count != pages.size()) return rejected(count > pages.size() ? "MORE_PAGES" : "PAGE_MISMATCH");
+                if (rows.size() + pageRows.size() > 2000) return rejected("ROW_LIMIT");
+                if (!policy.enabled()) failure = completeness(doc, rules, pageRows.size(), false);
+                rows.addAll(pageRows);
+            }
             var levels = directory.levels(typeId);
             var dates = new DateTimeFormatterBuilder().appendPattern(settings.datePattern())
                     .parseDefaulting(ChronoField.ERA, 1).toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
@@ -80,8 +134,9 @@ public class ScheduleParser {
         }
     }
 
-    private static String completeness(SourceDocument doc, Map<String,String> rules, int count) {
-        if (doc.marker(rules.get("next"))) return "MORE_PAGES";
+    private static String completeness(SourceDocument doc, Map<String,String> rules, int count, boolean more) {
+        if (rules.containsKey("next") && doc.marker(rules.get("next")) != more)
+            return more ? "MISSING_NEXT" : "MORE_PAGES";
         boolean empty = doc.marker(rules.get("empty"));
         if (empty && count != 0) return "CONTRADICTORY_EMPTY";
         if (rules.containsKey("total") && !Integer.toString(count).equals(doc.value(rules.get("total"))))

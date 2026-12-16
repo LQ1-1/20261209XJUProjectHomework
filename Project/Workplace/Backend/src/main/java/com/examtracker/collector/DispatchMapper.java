@@ -160,6 +160,15 @@ interface DispatchMapper {
         """)
     int acquireHost(String host, long request, Instant now, Instant next);
 
+    @Select("SELECT next_allowed_at FROM collection_host WHERE host=#{host} AND running_task_id=#{request}")
+    Instant nextPageAt(String host, long request);
+
+    @Update("""
+        UPDATE collection_host SET next_allowed_at=#{next}
+        WHERE host=#{host} AND running_task_id=#{request} AND next_allowed_at<=#{now}
+        """)
+    int advanceHost(String host, long request, Instant now, Instant next);
+
     @Update("UPDATE collection_host SET running_task_id=NULL WHERE running_task_id=#{request}")
     void releaseHost(long request);
 
@@ -173,7 +182,7 @@ interface DispatchMapper {
     @Update("""
         UPDATE source_request_state SET last_attempt_at=#{now},next_allowed_at=#{next},last_http_status=NULL,
           last_task_id=#{request},accepting=TRUE,version=version+1
-        WHERE normalized_url_hash=#{hash} AND (last_task_id=#{request}
+        WHERE normalized_url_hash=#{hash} AND ((last_task_id=#{request} AND version=0)
           OR (next_allowed_at<=#{now} AND TIMESTAMPADD(DAY,#{days},last_attempt_at)<=#{now}))
         """)
     int reserve(String hash, Instant now, Instant next, long request, int days);

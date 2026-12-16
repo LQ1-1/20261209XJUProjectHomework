@@ -1,5 +1,7 @@
 package com.examtracker.collector;
 
+import com.examtracker.datasource.PagePolicy;
+import com.examtracker.parser.ScheduleParser;
 import com.examtracker.datasource.SourceData.Outcome;
 import com.examtracker.datasource.SourceData.Purpose;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +16,7 @@ import java.net.ProtocolException;
 import java.net.UnknownHostException;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.Objects;
+import java.util.*;
 import java.util.stream.Collectors;
 
 import static com.examtracker.collector.RequestGate.*;
@@ -55,7 +57,7 @@ class CollectionWorker {
         for (var task : db.firstRuns(plans)) {
             var consumer = gate.eligible(task);
             if (consumer == null) continue;
-            byte[] bytes = cache.take(consumer.permit());
+            var bytes = cache.take(consumer.permit());
             if (bytes == null || db.claimCached(task.id()) != 1) continue;
             if (valid(consumer, "PARSING")) process(consumer, processor, bytes, null, service.now());
             return true;
@@ -63,48 +65,112 @@ class CollectionWorker {
         return false;
     }
 
-    private void execute(Reservation r, CollectionProcessor processor) {
-        Instant retry = r.nextAllowed();
-        Integer code = null;
-        boolean success = false;
+    private record Fetch(Integer code, byte[] body, String error, Instant retry) {}
+
+    private Fetch fetch(long request, String url, Instant retry) {
         try {
-            CollectionTransport.Response response = null;
-            String error;
-            try {
-                var authorized = r.consumers().stream().filter(c -> valid(c, "FETCHING")).findFirst();
-                if (authorized.isEmpty()) return;
-                response = transport.get(r.id(), authorized.get().permit().settings().requestUrl());
-                code = response.status();
-                if (code == 429 || code == 503) retry = retryAt(response.retryAfter(), service.now(), retry);
-                error = switch (code) {
-                    case 200 -> null;
-                    case 401, 403 -> "ACCESS_DENIED";
-                    case 429 -> "RATE_LIMIT";
-                    default -> code >= 500 || code == 408 ? "TEMPORARY" : "UNEXPECTED_HTTP";
-                };
-            } catch (UnknownHostException | ProtocolException unsafe) {
-                error = "TARGET_OR_RESPONSE_REJECTED";
-            } catch (IOException temporary) {
-                error = "TEMPORARY";
-            }
-            if ("TEMPORARY".equals(error) || "RATE_LIMIT".equals(error)) {
-                var tomorrow = service.now().plus(Duration.ofDays(1));
-                if (tomorrow.isAfter(retry)) retry = tomorrow;
-            }
-            // Closing admission commits before taking the final list, including late subscribers.
-            db.seal(r.hash(), r.id(), code, retry);
-            if (code != null) db.recordHttp(r.id(), code);
+            var response = transport.get(request,url);
+            int code = response.status();
+            if (code == 429 || code == 503) retry = retryAt(response.retryAfter(), service.now(), retry);
+            String error = switch (code) {
+                case 200 -> null;
+                case 401, 403 -> "ACCESS_DENIED";
+                case 429 -> "RATE_LIMIT";
+                default -> code >= 500 || code == 408 ? "TEMPORARY" : "UNEXPECTED_HTTP";
+            };
+            if ("TEMPORARY".equals(error) || "RATE_LIMIT".equals(error))
+                retry = later(retry,service.now().plus(Duration.ofDays(1)));
+            return new Fetch(code,response.body(),error,retry);
+        } catch (UnknownHostException | ProtocolException unsafe) {
+            return new Fetch(null,null,"TARGET_OR_RESPONSE_REJECTED",retry);
+        } catch (IOException temporary) {
+            return new Fetch(null,null,"TEMPORARY",later(retry,service.now().plus(Duration.ofDays(1))));
+        }
+    }
+
+    private static Instant later(Instant a, Instant b) { return a.isAfter(b) ? a : b; }
+
+    private void execute(Reservation r, CollectionProcessor processor) {
+        var retry = r.nextAllowed();
+        Integer code = null;
+        int completedPages = 0;
+        var extra = new LinkedHashMap<String,Fetch>();
+        try {
+            var authorized = r.consumers().stream().filter(c -> valid(c, "FETCHING")).findFirst();
+            if (authorized.isEmpty()) return;
+            var response = fetch(r.id(),authorized.get().permit().settings().requestUrl(),retry);
+            code = response.code();
+            retry = response.retry();
+            db.seal(r.hash(),r.id(),code,retry);
             var original = r.consumers().stream().collect(Collectors.toMap(c -> c.task().id(), c -> c));
+            var active = new ArrayList<Consumer>();
             for (var task : db.running(r.id())) {
-                var consumer = original.computeIfAbsent(task.id(), ignored -> gate.eligible(task));
-                if (consumer == null || !valid(consumer, "PARSING")) continue;
-                boolean passed = process(consumer, processor, response == null ? null : response.body(), error, retry);
-                if (passed && task.purpose() == Purpose.ONLINE_TEST)
-                    cache.verified(consumer.permit(), response.body());
-                success |= passed;
+                var c = original.computeIfAbsent(task.id(), ignored -> gate.eligible(task));
+                if (c != null) active.add(c);
             }
+            var pages = new ArrayList<byte[]>();
+            var counts = new HashMap<Long,Integer>();
+            int bytes = 0;
+            while (!active.isEmpty()) {
+                if (response.code() != null) db.recordHttp(r.id(),response.code());
+                String error = response.error();
+                if (error == null) {
+                    bytes += response.body().length;
+                    if (bytes > 2 * 1024 * 1024) error = "PAGE_LIMIT";
+                    else pages.add(response.body());
+                }
+                int index = pages.size();
+                for (var it = active.iterator(); it.hasNext();) {
+                    var c = it.next();
+                    if (!valid(c, "PARSING")) { it.remove(); continue; }
+                    if (error == null) {
+                        int count = ScheduleParser.pageCount(c.permit().settings(),response.body(),index);
+                        if (index == 1) counts.put(c.task().id(), count);
+                        if (count == counts.get(c.task().id()) && count > index) continue;
+                    }
+                    if (process(c,processor,pages,error,retry)) {
+                        completedPages = index;
+                        if (c.task().purpose() == Purpose.ONLINE_TEST) cache.verified(c.permit(),pages);
+                    }
+                    it.remove();
+                }
+                if (active.isEmpty()) break;
+                // Remaining consumers share the same normalized URL and final page parameter.
+                String host = active.getFirst().task().host();
+                var due = db.nextPageAt(host,r.id());
+                if (due == null) break;
+                var wait = Duration.between(service.now(),due);
+                if (wait.isPositive()) Thread.sleep(wait);
+                active.removeIf(c -> !valid(c,"FETCHING"));
+                if (active.isEmpty()) break;
+                var settings = active.getFirst().permit().settings();
+                var url = PagePolicy.from(settings).url(settings.requestUrl(),index+1);
+                var target = RequestTarget.of(url);
+                int days = active.stream().mapToInt(c -> c.permit().minimumDays()).max().orElseThrow();
+                try {
+                    var limit = gate.reservePage(r,target,days);
+                    active.removeIf(c -> !valid(c,"FETCHING"));
+                    if (active.isEmpty()) break;
+                    response = fetch(r.id(),url,limit);
+                    extra.put(target.hash(),response);
+                    db.seal(target.hash(),r.id(),response.code(),response.retry());
+                } catch (Busy cooling) {
+                    var state = db.access(target.hash());
+                    var allowed = state == null ? retry : later(state.nextAllowedAt(),
+                            state.lastAttemptAt().plus(Duration.ofDays(days)));
+                    response = new Fetch(null,null,"RATE_LIMIT",allowed);
+                }
+                retry = later(retry,response.retry());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } finally {
-            gate.received(r, code, retry, success);
+            gate.received(r,code,retry,completedPages > 0);
+            int index = 1;
+            for (var page : extra.entrySet()) {
+                var f = page.getValue();
+                db.response(page.getKey(),r.id(),f.code(),++index <= completedPages ? service.now() : null,f.retry());
+            }
             for (var task : db.running(r.id())) {
                 db.finish(task.id(), "INTERRUPTED", "WORKER_INTERRUPTED", service.now());
             }
@@ -121,13 +187,13 @@ class CollectionWorker {
         }
     }
 
-    private boolean process(Consumer c, CollectionProcessor processor, byte[] body,
+    private boolean process(Consumer c, CollectionProcessor processor, List<byte[]> body,
                             String error, Instant retry) {
         var task = c.task();
         try {
             Outcome outcome = Outcome.FAILED;
             if (error == null) {
-                outcome = processor.process(task.id(), c.permit(), body.clone(),
+                outcome = processor.process(task.id(), c.permit(), body.stream().map(byte[]::clone).toList(),
                         phase -> service.enter(task, phase.name()));
                 if (outcome == null || outcome == Outcome.FAILED) error = "STRUCTURE_CHANGED";
             }

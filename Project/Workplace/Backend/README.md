@@ -13,7 +13,7 @@
 | B07 解析与暂存 | parser、collector.staging | 国家过滤、标准化、批次及暂存行 | 解析器只处理传入内容，不自行联网，不直接写正式场次。 |
 | B08 审核 | review | 异常检测、首审、待办及版本校验 | 确认后调用 B04 发布。业务变更与任务完成同事务提交。 |
 | B09 运维 | audit、admin.dashboard | 日志、清理及后台统计 | 业务模块通过审计接口记录事件。统计只读，清理先核实引用和保留条件。 |
-| B10 真实接入 | datasource.adapter.ielts、datasource.adapter.goethe | 分品牌维护已核实模板及适配规则 | 复用 B05–B08，不硬编码国家，不写入模拟场次。 |
+| B10 真实接入 | datasource.adapter、templates/datasource | 分品牌维护已核实模板及适配规则 | 复用 B05–B08，按国家和考试类型匹配，不写入模拟场次。 |
 
 ## 交付检查
 
@@ -137,7 +137,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 ### 模板与发布边界
 
-- 经核实的 YAML 模板放在 `src/main/resources/templates/datasource/{品牌}/` 下。每份包含唯一 id、正整数 version、国家代码 countries、考试类型名称 examTypes 和 defaults。结构参考[仅测试使用的模板](src/test/resources/templates/datasource/test/fixture.yaml)。生产模板待 B10 核实，目录为空时不预置任何授权。
+- YAML 模板放在 `src/main/resources/templates/datasource/{品牌}/` 下。每份包含唯一 id、正整数 version、国家代码 countries、考试类型名称 examTypes 和 defaults。结构参考[仅测试使用的模板](src/test/resources/templates/datasource/test/fixture.yaml)。新加坡候选模板见 [B10](#b10-来源接入核对)。模板不附带授权。
 - 草稿指定 templateId 和 templateVersion 时，custom 按字段覆盖模板，rules 按键合并。custom 为空恢复该版本默认值。不选模板时 custom 直接提供完整请求地址、国家过滤规则、解析格式、映射规则、日期格式及可选时区。启动只比较版本。查看新版默认值后，管理员可保留现有配置、忽略、恢复默认或将覆盖项随新版保存为草稿。
 - 修改名称或备注保持测试结果。修改解析规则、时区或日期格式要重测，修改请求地址、参数或国家过滤还要重审。权限收紧可立即暂停同一目标。组合停用会隐藏对应场次，重新启用后需更新核验。普通人工引用独立于采集授权。
 - [SourceService](src/main/java/com/examtracker/datasource/SourceService.java) 的 onlineTest、completeOnlineTest、active 仅供后端调用。B06 在请求前复核授权并预占访问资格，B07 负责解析。客户端不能通过 HTTP 写入测试结果。未取得真实在线验证时无法发布。隔离测试通过内部接口验证状态流转。
@@ -178,7 +178,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 ### 配置 rules
 
-[解析器](src/main/java/com/examtracker/parser/ScheduleParser.java) 读取最多 2 MiB 的 UTF-8 单页响应。countryFilter 设为本组合的两位国家代码，format 为 HTML 或 JSON，datePattern 使用 Java 日期格式，例如 `uuuu-MM-dd`。ADAPTER 暂未接入。以下均为规则写法，使用时应根据已获准的目标页面调整。
+[解析器](src/main/java/com/examtracker/parser/ScheduleParser.java) 读取 UTF-8 响应，整批最多 2 MiB。countryFilter 设为本组合的两位国家代码，format 为 HTML、JSON 或 ADAPTER，datePattern 使用 Java 日期格式，例如 `uuuu-MM-dd`。以下均为规则写法，使用时应根据已获准的目标页面调整。
 
 | 键 | HTML 示例 | JSON 示例 | 约定 |
 |---|---|---|---|
@@ -186,13 +186,19 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 | country、examName | `::attr(data-country)`、`h3` | `country`、`name` | 必填。先比较国家，再精确匹配考试类型名称。其他国家不提取城市和报名字段。 |
 | date、dateEnd | `time::attr(datetime)`、`.end` | `start`、`end` | date 必填。截止列仅指考试结束日。禁止配置报名截止字段。 |
 | total、complete | `.result-count`、`#complete` | `count`、`complete` | total 是过滤前行数。非空页面须能校验 total 或完整标记 complete，已配置的条件须全部成立。 |
-| empty、next、blocked | `.no-results`、`a.next`、`.challenge` | `empty`、`hasMore`、`blocked` | 空列表需明确 empty 或 total 为 0。下一页或访问挑战导致隔离，不自动跟进。 |
+| empty、next、blocked | `.no-results`、`a.next`、`.challenge` | `empty`、`hasMore`、`blocked` | 空列表需明确 empty 或 total 为 0。单页模式遇到下一页标记、任意模式遇到访问挑战均拒绝通过。 |
 | city、cityOmitted、center、level、status | `.city`、`.national`、`.venue`、`.level`、`.status` | 同名键 | 城市未公布须有明确标记。未知城市、等级不匹配、状态变化等留待核实。 |
 | windows | `.window` | `registrations` | 每个报名窗口单独映射。只有一组报名信息时可省略此键并直接在场次行映射。 |
 
 - HTML 用结构化 CSS 选择器，不使用带括号的伪类。取属性时追加 `::attr(href)`，省略选择器表示当前元素。单字段应只命中一个元素。JSON 使用点分路径、JSON Pointer 或 `$` 表示当前节点。标记在 HTML 中按元素存在判断，在 JSON 中取布尔值。
 - 每个窗口可映射 slotKey、label、openingMode、startDate、startTime、timezone、method、address。枚举与 [SessionData](src/main/java/com/examtracker/exam/session/SessionData.java) 一致。批次识别键或说明缺失时需审核。时刻仅接受 HH:mm，时区优先用原文，其次用经过核实的来源默认值。相对报名地址按请求网址解析，新域名需审核。
-- 每页上限 2000 行，每场至多 100 个窗口，目标窗口合计至多 5000 个。解析器不联网。未确认完整、无法判断国家、结构错误和全部考试日期不可用均不能通过在线验证。明确没有目标记录时可返回 CONFIRMED_EMPTY。非空在线测试至少要有一条有效记录。
+- 整批上限 2000 行，每场至多 100 个窗口，目标窗口合计至多 5000 个。解析器不联网。未确认完整、无法判断国家、结构错误和全部考试日期不可用均不能通过在线验证。明确没有目标记录时可返回 CONFIRMED_EMPTY。非空在线测试至少要有一条有效记录。
+
+### 分组和分页
+
+- [分组解析](src/main/java/com/examtracker/parser/GroupedScheduleAdapter.java)使用 `format=ADAPTER`，规则 `adapterFormat` 取 HTML 或 JSON。`groups` 定位分组，`rows` 相对组定位日期行。读取共享标题用 `group:h3` 或 `group:name`，考试日期 `date` 仍取当前行。空组、嵌套导致的重复归属或多义标题无法通过。
+- [按页码采集](src/main/java/com/examtracker/datasource/PagePolicy.java)默认关闭。启用时在 rules 同时提供字符串 `pageParam`、`maxPages`（2–10）、`pageNumber` 和 `pageCount`。例如请求地址以 `?country=SG&page=1` 结尾，参数名设为 `page`，两个路径分别指向当前页码和总页数。仅修改末尾页码，不访问页面内提供的下一页链接。访问范围包含页码参数及上限，变更需重新审核。
+- 每页都要有过滤前的本页 `total` 或完整标志 `complete`。可选 `next` 必须与总页数一致。检查连续页码、相同总页数及整批上限。分页时每个网址单独预占冷却，同主机在事务外等待访问间隔。每个计划独立复核许可和页数上限。不完整批次不能写入已验证缓存或用于缺失检测。见[分页测试](src/test/java/com/examtracker/collector/PagedCollectionTest.java)。
 
 ### 样本与正式数据
 
@@ -204,6 +210,8 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 | POST /reparse | 使用当前规则重跑同一目标的手动样本。 |
 | POST /online-preview | 重新核对草稿及在线许可后预览已通过在线测试的缓存。不会发起新请求。 |
 | DELETE 根路径 | 清除本计划手动及在线样本。 |
+
+分页草稿可一次上传多份原文。以 `application/octet-stream` 顺序拼接各页，查询参数如 `pageSizes=351,227` 给出每页字节数。总和须与正文长度一致，不传文件名。省略此参数表示单份原文。
 
 手动和在线缓存各保留最多 16 个计划，30 分钟失效，重启即清空。过期或无匹配样本返回 404。首次正式任务可消费同计划、配置哈希、组合版本与许可的在线缓存一次，重新运行解析及暂存。缓存命中时 requestId 为空，外站访问时钟保持原值。在线测试入口仍为 B06 的 POST /dispatch/ONLINE_TEST。
 
@@ -246,8 +254,9 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 - [ReviewIntake](src/main/java/com/examtracker/review/ReviewIntake.java) 在采集事务成功后接收批次。启动时和每分钟检查本地遗留任务。NEW 批次可以重试，APPLIED 批次不重复发布。任务完成、审核决定、正式记录、来源引用和变更历史在同一事务提交。审核过程不访问外站。
 - 首审只保留最新完整且有有效记录的批次。相同内容沿用任务版本，变化后旧提交返回 409。没有有效记录时继续等待。批量确认跳过异常行，单独生成待办。未知城市需先在地理目录中核实。
 - [正式发布](src/main/java/com/examtracker/review/PublicationService.java) 复用 B04 的地点、日期、报名和版本校验。允许新增、互补窗口和明确的单来源报名开始日期更新。相同记录仅刷新来源核验状态。人工值、跨来源冲突和无法确认的合并均留待审核。
-- 只对同验证范围内未归档的有效场次计算缺失。达到 30% 且至少 5 条、至少 100 条或已有记录突然清空时冻结整批。全局参数见 V10 的 review.missing_*，source_plan 同名后缀字段可逐项覆盖。含解析异常的批次不累积逐场缺失次数。第一次缺失标记待核验，第二次生成任务，第三次暂停对应引用。其他有效来源仍可支持展示。
+- 只对同验证范围内未归档的有效场次计算缺失。默认达到 30% 且至少 5 条、至少 100 条或已有记录突然清空时冻结整批。全局参数见 V10 的 review.missing_*，source_plan 同名后缀字段可逐项覆盖。含解析异常的批次不累积逐场缺失次数。第一次缺失标记待核验，第二次生成任务，第三次暂停对应引用。其他有效来源仍可支持展示。
 - 每小时扫描纯人工记录。默认 30 天到期，由 review.manual_interval_days 控制。暂缓后下一个周期再次提醒。历史场次停止主动复核。
+- 超级管理员使用 `GET /api/v1/admin/settings/missing` 查询全局阈值，追加 `/sources/{计划ID}` 查询来源覆盖。向同一路径 PUT 提交 `{"version":0,"values":{"percent":30,"minimum":5,"absolute":100}}`，使用最新返回的版本。比例取 1–100 的整数，两项条数均为正整数。来源可显式提交 `values: null` 恢复继承，`effective` 给出实际生效值。版本冲突返回 409。操作与审计同事务，沿用 V10 字段。
 - 按 B01 的专用测试库流程执行 `./mvnw clean verify`。[集成测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java) 覆盖并发审批、异常分流、人工复核、日期更新和缺失保护。[阈值测试](src/test/java/com/examtracker/review/MissingLimitsTest.java) 不依赖数据库。
 
 ## B09 审计、清理与后台统计
@@ -281,7 +290,13 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 ## B10 来源接入核对
 
-本轮沿用 V11。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道。未预选国家、创建采集计划或随包提供未经核实的生产模板。
+本轮沿用 V11。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道。未预选国家或创建采集计划。
+
+### 新加坡候选模板
+
+仅在 SG 对应的考试类型下提供 [Goethe](src/main/resources/templates/datasource/goethe/sg.yaml) 和 [IDP IELTS](src/main/resources/templates/datasource/ielts/sg.yaml) 两个 v1 模板。使用[专用 Java 解析器](src/main/java/com/examtracker/datasource/adapter/SingaporeAdapter.java)，只接受对应模板的固定设置。其他网址或格式请另建自定义规则。先核实并维护 Singapore 城市、考点官方名称与时区，再用有权使用的脱敏文件预览。
+
+[隔离测试](src/test/java/com/examtracker/SingaporeScheduleTest.java)仅验证合成输入。实际 HTML、允许使用的范围、真实在线测试、首审及公开查询仍待核实。无完整证据时保持停用。
 
 ### 名称与等级
 

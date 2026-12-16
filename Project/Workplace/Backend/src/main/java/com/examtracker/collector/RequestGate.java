@@ -42,6 +42,20 @@ class RequestGate {
         return new Reservation(id, leader.urlHash(), consumers, next);
     }
 
+    // The original host lease stays held. Never attach a new consumer midway through a document.
+    @Transactional
+    public Instant reservePage(Reservation root, RequestTarget target, int days) {
+        var now = service.now();
+        var next = now.plus(days, DAYS);
+        int seconds = Math.max(10, db.setting("domain_interval_seconds"));
+        if (!root.consumers().getFirst().task().host().equals(target.host())
+                || db.advanceHost(target.host(),root.id(),now,now.plusSeconds(seconds)) != 1) throw new Busy();
+        db.ensureUrl(target.hash(),now,next,root.id());
+        if (db.reserve(target.hash(),now,next,root.id(),days) != 1) throw new Busy();
+        db.seal(target.hash(),root.id(),null,next);
+        return next;
+    }
+
     @Transactional
     public void received(Reservation r, Integer code, Instant retryAt, boolean success) {
         db.response(r.hash(), r.id(), code, success ? service.now() : null, retryAt);
