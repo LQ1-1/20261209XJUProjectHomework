@@ -163,7 +163,7 @@ class DispatchService {
         boolean ok = error == null;
         if (db.finish(task.id(), ok ? "SUCCESS" : "FAILED", error, at) != 1) return;
         if (task.purpose() == Purpose.ONLINE_TEST) {
-            sources.completeOnlineTest(permit, ok ? Objects.requireNonNull(outcome) : Outcome.FAILED);
+            sources.completeOnlineTest(permit, ok ? Objects.requireNonNull(outcome) : Outcome.FAILED, task.id());
             return;
         }
         int failures = "TEMPORARY".equals(error) ? db.schedule(task.planId()).consecutiveFailures() + 1 : 0;

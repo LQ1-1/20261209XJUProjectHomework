@@ -87,6 +87,23 @@ public class SourceService {
         return detail(plan, mapper.scope(plan.getScopeId()));
     }
 
+    @Transactional(readOnly = true)
+    public Evidence evidence(long id, long version) {
+        var plan = get(id);
+        if (plan.version() != version || plan.live() == null) throw conflict();
+        var live = plan.live();
+        var test = live.onlineTest();
+        var access = test != null && test.hash().equals(live.hash()) && test.taskId() != null
+                ? mapper.access(id, live.hash(), test.taskId()) : null;
+        long country = plan.scope().countryId();
+        long type = plan.scope().typeId();
+        var at = now();
+        var review = mapper.firstReview(plan.sourceId(), country, live.hash());
+        var examples = plan.verification() == Verification.APPROVED
+                ? mapper.examples(plan.sourceId(), country, type, live.hash(), at) : List.<PublicExample>of();
+        return new Evidence(id, version, country, type, live.hash(), at, plan.verification(), access, review, examples);
+    }
+
     public Detail create(@Valid Create input, long actor) {
         SourceTemplates.checkUrl(input.sourceUrl());
         var scope = required(mapper.lockScope(input.scopeId()));
@@ -176,10 +193,14 @@ public class SourceService {
     }
 
     public void completeOnlineTest(Permit ticket, Outcome outcome) {
+        completeOnlineTest(ticket, outcome, null);
+    }
+
+    public void completeOnlineTest(Permit ticket, Outcome outcome, Long taskId) {
         var plan = checked(ticket.planId(), ticket.planVersion());
         var draft = draft(plan);
         if (outcome == null || !ticket.equals(permit(plan, draft, Purpose.ONLINE_TEST, false))) throw conflict();
-        var tested = draft.tested(new TestResult(draft.hash(), now(), outcome));
+        var tested = draft.tested(new TestResult(draft.hash(), now(), outcome, taskId));
         plan.setDraftConfig(json.writeValueAsString(tested));
         save(plan, "SOURCE_ONLINE_TEST", null);
     }
@@ -214,8 +235,10 @@ public class SourceService {
 
     private Permit permit(SourcePlan plan, Snapshot config, Purpose purpose, boolean requireTest) {
         var scope = mapper.lockScope(plan.getScopeId());
-        if (mapper.lockVersion(plan.getId()) != plan.getVersion()
-                || !scope.enabled() || !directory(scope).active() || config == null) throw conflict();
+        if (mapper.lockVersion(plan.getId()) != plan.getVersion() || !scope.enabled() || config == null)
+            throw conflict();
+        var directory = directory(scope);
+        if (!directory.active() || !SourceTemplates.matchesExam(config.settings(), directory)) throw conflict();
         var grant = permission(plan, config);
         if (grant == null || !grant.allows(now()) || !grant.targetHash().equals(config.targetHash())
                 || scope.intervalDays() < grant.minimumDays()) throw conflict();

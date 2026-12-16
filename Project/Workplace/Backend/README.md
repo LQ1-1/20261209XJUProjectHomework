@@ -278,3 +278,28 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 [Logback 配置](src/main/resources/logback-spring.xml) 默认写入工作目录 logs，可用 EXAMTRACKER_LOG_DIR 指定可写目录。按 UTC 日期或 20 MB 滚动并压缩。应用和错误归档分别限制为 768 MB、256 MB，策略更新提交后用于后续滚动。仅输出已知应用消息，异常保留类型和代码位置，避免请求内容和数据库参数进入日志。
 
 验证沿用 B01 的独立测试库流程。重点见 [OperationsTest](src/test/java/com/examtracker/collector/OperationsTest.java)、[AdminAccessTest](src/test/java/com/examtracker/AdminAccessTest.java) 和 [SafeEventConverterTest](src/test/java/com/examtracker/audit/SafeEventConverterTest.java)。
+
+## B10 来源接入核对
+
+本轮沿用 V11。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道。未预选国家、创建采集计划或随包提供未经核实的生产模板。
+
+### 名称与等级
+
+B07 的 HTML 和 JSON 规则可增配 `rules.examLabelMode`，`examName` 仍指定取值位置。省略或选 `EXACT` 时沿用原有字典精确匹配。更改模式会改变配置哈希，须重新在线验证，新范围仍需首审。保存草稿、申请访问许可和解析时均校验模式与品牌、考试类型是否一致。
+
+| 模式 | 适用输入 |
+|---|---|
+| IELTS | IELTS Academic 或 IELTS General Training 的全称及去掉 IELTS 前缀的简写。已识别的另一类型跳过。 |
+| GOETHE | Goethe-Zertifikat 后接一个空格和单个 A1 至 C2 等级。另有 level 列且与标题不一致时标记 CONFLICTING_LEVEL，交单行审核。 |
+
+两种可选模式只处理目标国家。目标国家存在未知标题时整批标记 UNKNOWN_EXAM_LABEL，不能以空结果通过。本规则只解释单行名称，实际日期、地点、报名批次和完整性仍须按获准页面配置。见[名称解析](src/main/java/com/examtracker/datasource/adapter/ExamLabel.java)与[隔离测试](src/test/java/com/examtracker/ScheduleParserTest.java)。
+
+### 只读核对
+
+两级管理员可请求 `GET /api/v1/admin/sources/{id}/evidence?version={计划版本}`。计划不存在返回 404，版本冲突或未发布返回 409。核对仅读取本地数据，无外站请求。
+
+- 以当前生效配置哈希为准。新在线测试结果在快照中附任务 ID，access 核对该计划、哈希及成功任务，返回实际请求、测试时授权和时间。旧快照缺少任务 ID、已清除测试凭据或日志过期时返回 null，不按时间猜测。当前授权依据仍从计划详情读取。
+- firstReview 给出同一验证范围的最近首审任务及决定。没有任务时为 null，批次清理后行数为空。首审通过后仍可能没有当前公开场次。
+- examples 复用公开查询默认条件，只计直接引用此生效来源的场次。按考试日期和 ID 给出前五项及总数，空数组表示零项。间接继承、手工引用和其他来源的场次不计入。checkedAt 是本地核对时间。验收时另外打开公开端核对来源与报名信息。
+
+[IELTS 流程测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java)和 [Goethe 流程测试](src/test/java/com/examtracker/collector/GoetheSourceTest.java)使用独立数据库、测试响应及可控时钟。真实验收仍依赖各地区获准的具体日程及首批实际记录。

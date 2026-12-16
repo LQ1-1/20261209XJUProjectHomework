@@ -1,6 +1,7 @@
 package com.examtracker.parser;
 
 import com.examtracker.datasource.SourceData.Settings;
+import com.examtracker.datasource.adapter.ExamLabel;
 import com.examtracker.exam.session.SessionData.*;
 import com.examtracker.geography.GeographyService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,8 @@ public class ScheduleParser {
             if (doc.blocked() || doc.marker(rules.get("blocked"))) return rejected("ACCESS_CHALLENGE");
             if (!rules.keySet().containsAll(Set.of("rows", "country", "examName", "date")))
                 return rejected("MISSING_RULE");
+            var mode = ExamLabel.Mode.valueOf(rules.getOrDefault("examLabelMode", "EXACT"));
+            if (!mode.supports(target.brand(), target.examName())) return rejected("LABEL_SCOPE_MISMATCH");
             var rows = doc.rows(rules.get("rows"));
             if (rows.size() > 2000) return rejected("ROW_LIMIT");
             String failure = completeness(doc, rules, rows.size());
@@ -56,9 +59,14 @@ public class ScheduleParser {
                     failure = "UNSCOPED_ROW";
                     continue;
                 }
-                if (!target.examName().equals(name)) continue;
+                var label = mode.read(name);
+                if (label == null) {
+                    failure = "UNKNOWN_EXAM_LABEL";
+                    continue;
+                }
+                if (!target.examName().equals(label.name())) continue;
                 var reader = new RowReader(settings, dates);
-                var entry = reader.entry(row, countryId, name, levels);
+                var entry = reader.entry(row, countryId, label, levels);
                 windows += entry.windows().size();
                 if (windows > 5000) return rejected("WINDOW_LIMIT");
                 entries.add(entry);
@@ -129,7 +137,7 @@ public class ScheduleParser {
             }
         }
 
-        Entry entry(SourceDocument row, long countryId, String name, List<ParserDirectory.Level> levels) {
+        Entry entry(SourceDocument row, long countryId, ExamLabel label, List<ParserDirectory.Level> levels) {
             var start = date(row, "date", true);
             var end = date(row, "dateEnd", false);
             if (start != null && end != null) {
@@ -137,9 +145,12 @@ public class ScheduleParser {
                 if (end.equals(start)) end = null;
             }
             String level = field(row, "level", 64);
-            var levelId = levels.stream().filter(l -> l.enabled() && l.name().equals(level))
+            if (label.level() != null && level != null && !label.level().equals(level))
+                issues.add("CONFLICTING_LEVEL");
+            String resolvedLevel = label.level() == null ? level : label.level();
+            var levelId = levels.stream().filter(l -> l.enabled() && l.name().equals(resolvedLevel))
                     .map(ParserDirectory.Level::id).findFirst().orElse(null);
-            if (levelId == null && (level != null || !levels.isEmpty())) issues.add("LEVEL_MISMATCH");
+            if (levelId == null && (resolvedLevel != null || !levels.isEmpty())) issues.add("LEVEL_MISMATCH");
             String city = field(row, "city", 128);
             String center = field(row, "center", 200);
             boolean omitted = row.marker(rules.get("cityOmitted"));
@@ -166,7 +177,7 @@ public class ScheduleParser {
                     windows.add(window);
                 }
             }
-            return new Entry(name, levelId, level, start, end, city, place.cityId(), center, centerId,
+            return new Entry(label.name(), levelId, resolvedLevel, start, end, city, place.cityId(), center, centerId,
                     status, List.copyOf(windows), List.copyOf(issues));
         }
 

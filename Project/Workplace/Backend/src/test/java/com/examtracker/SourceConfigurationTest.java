@@ -86,6 +86,21 @@ class SourceConfigurationTest extends SessionFixture {
     }
 
     @Test
+    void labelRulesAreCheckedBeforeAccessAndChangesRequireOnlineTesting() {
+        publish(Outcome.RECORDS);
+        for (String mode : List.of("GOETHE", "UNKNOWN")) {
+            var patch = new Settings(null,null,null,Map.of("examLabelMode",mode),null,null);
+            assertThatThrownBy(() -> edit(patch)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+        }
+        edit(new Settings(null,null,null,Map.of("examLabelMode","IELTS"),null,null));
+        assertThat(plan.draft().onlineTest()).isNull();
+        assertThat(plan.live().hash()).isNotEqualTo(plan.draft().hash());
+        blocked(() -> sources.publish(plan.id(),plan.version(),actor));
+        assertThat(sources.active(plan.id()).hash()).isEqualTo(plan.live().hash());
+    }
+
+    @Test
     void customSourceNeedsNoTemplateAndSharesNeitherApprovalsNorTests() {
         var custom = new Draft("Independent", null, null, null,
                 new Settings("https://example.org/other?country=DE", "DE", Format.JSON,

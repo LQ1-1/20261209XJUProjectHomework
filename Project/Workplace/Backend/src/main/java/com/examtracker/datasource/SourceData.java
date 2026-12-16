@@ -49,7 +49,14 @@ public final class SourceData {
                     && (expiresAt == null || expiresAt.isAfter(now));
         }
     }
-    public record TestResult(String hash, Instant testedAt, Outcome outcome) {}
+    public record TestResult(String hash, Instant testedAt, Outcome outcome, Long taskId) {}
+    public record AccessRecord(long taskId, long requestId, int httpStatus, long permissionId, Instant finishedAt) {}
+    public record FirstReview(long taskId, Long batchId, String status, String result, Instant resolvedAt,
+                              Long resolvedBy, Integer validRows, Integer issueRows) {}
+    public record PublicExample(long sessionId, java.time.LocalDate examDate, long total) {}
+    public record Evidence(long planId, long version, long countryId, long typeId, String configHash,
+                           Instant checkedAt, Verification verification, AccessRecord access,
+                           FirstReview firstReview, List<PublicExample> examples) {}
     public record Snapshot(Draft input, Settings settings, String targetHash, String hash,
                            Long permissionId, TestResult onlineTest) {
         Snapshot reviewed(Long id) {
