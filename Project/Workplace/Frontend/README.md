@@ -53,7 +53,9 @@
 
 ### 本地联调
 
-后端会话 Cookie 保持 Secure。准备一对适用于 localhost 的受信任开发证书和私钥，放在仓库外。按后端说明启动服务，再在本目录用实际文件路径启动 Vite。
+按后端说明启动服务，再在本目录执行 `npm run dev`，打开 Vite 打印的地址（默认 `http://localhost:5173/admin`）。前端和后端均在本机时可直接登录，Vite 会为本机 HTTP 会话调整 Cookie，页面会自动处理 CSRF 令牌。如需修改后端地址，设置 `EXAMTRACKER_API_ORIGIN`。
+
+如需本地 HTTPS，可用 localhost 的受信任开发证书和私钥启动 Vite。
 
 ```sh
 EXAMTRACKER_TLS_CERT=/path/to/localhost.pem \
@@ -61,7 +63,7 @@ EXAMTRACKER_TLS_KEY=/path/to/localhost-key.pem \
 npm run dev -- --host localhost
 ```
 
-通过 Vite 打印的 HTTPS 地址访问 `/admin`。如需修改后端地址，另设 `EXAMTRACKER_API_ORIGIN`。生产环境使用同源 HTTPS 反向代理转发 `/api/v1/public/`、`/api/v1/auth/`、`/api/v1/admin/`，保留 Cookie 和 CSRF 请求头，前端 `/admin` 与 `/admin/` 回退到 `index.html`。
+生产环境使用同源 HTTPS 反向代理转发 `/api/v1/public/`、`/api/v1/auth/`、`/api/v1/admin/`，保留 Cookie 和 CSRF 请求头，前端 `/admin` 与 `/admin/` 回退到 `index.html`。
 
 - [登录与账户](src/admin/access/)在登录前及认证成功后分别请求 CSRF 令牌。临时密码登录后先改密，再重新登录。超级管理员可新增、启停普通管理员及重置其密码。会话失效后，下一次请求回到登录界面。写入失败不会自动重发。
 - [字典](src/admin/catalog/Dictionary.vue)支持国家、考试语言的多语言名称和启停，城市、别名、考点、品牌、考试类型与等级维护。城市按国家选择，考点和别名按城市选择。字典启用不触发采集。
@@ -72,7 +74,7 @@ npm run dev -- --host localhost
 
 ## F05 来源与采集
 
-两级管理员均可在 `/admin` 打开“来源与采集”。沿用 [F04 的 HTTPS 配置](#本地联调)，无需新增 SQL。接口依赖后端 [B05 来源配置](../Backend/README.md#b05-来源与授权)、[B06 调度](../Backend/README.md#b06-集中采集与调度)和 [B07 样本预览](../Backend/README.md#样本与正式数据)。仅做本地联调时，使用独立数据库并在后端设置 `EXAMTRACKER_COLLECTION_ENABLED=false`。此时在线测试与立即采集不可用，手动预览仍可操作。
+两级管理员均可在 `/admin` 打开“来源与采集”。沿用 [F04 的本地联调配置](#本地联调)，无需新增 SQL。接口依赖后端 [B05 来源配置](../Backend/README.md#b05-来源与授权)、[B06 调度](../Backend/README.md#b06-集中采集与调度)和 [B07 样本预览](../Backend/README.md#样本与正式数据)。仅做本地联调时，使用独立数据库并在后端设置 `EXAMTRACKER_COLLECTION_ENABLED=false`。此时在线测试与立即采集不可用，手动预览仍可操作。
 
 1. 在[组合与计划](src/admin/sources/Sources.vue)选择国家和考试类型。新增组合默认关闭，周期默认 7 天。停用组合会影响公开展示。重新启用前检查该组合已有的生效计划。
 2. [添加来源](src/admin/sources/DraftEditor.vue)时分开填写官方引用地址和实际请求地址。保存草稿后可对比生效配置。模板升级时可保持现状、忽略该版本，或在编辑器中选择新版载入默认值，再按需合并原有自定义项。未匹配模板时可手动设置 HTML 或 JSON 规则，字段见[解析规则说明](../Backend/README.md#配置-rules)。
@@ -84,7 +86,7 @@ npm run dev -- --host localhost
 
 ## F06 审核与运维
 
-沿用 [F04 的 HTTPS 配置](#本地联调)，后端需完成 [B08 审核](../Backend/README.md#审核接口)和 [B09 审计、清理与统计](../Backend/README.md#b09-审计清理与后台统计)迁移。两级管理员登录后均可使用以下功能。
+沿用 [F04 的本地联调配置](#本地联调)，后端需完成 [B08 审核](../Backend/README.md#审核接口)和 [B09 审计、清理与统计](../Backend/README.md#b09-审计清理与后台统计)迁移。两级管理员登录后均可使用以下功能。
 
 - [仪表盘](src/admin/operations/Dashboard.vue)按服务端统计时间展示四项汇总。点击数字查看明细，按计划状态查看来源，按待办类别进入审核池。最近采集及异常可跳转至该计划的采集日志。
 - [公共审核池](src/admin/review/Reviews.vue)按状态和任务类型筛选。核对批次、异常行、缺失场次和已有记录，再选择[审核动作](src/admin/review/ReviewDetail.vue)。首次批量审核含有效全国记录时须核实归档时区。遇到未知城市先维护地理字典。确认改期时先查询原场次并核对范围和版本。修正通过审核接口一次提交。遇到 409 时保存好待核对的输入，关闭弹窗，刷新任务后再判断。
