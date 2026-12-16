@@ -5,9 +5,9 @@ import { api } from '../access/session'
 import { useAction } from '../requests'
 import Editor from '../Editor.vue'
 import Changes from './Changes.vue'
-import { buildDraft, mergeSettings, requiredRules, ruleKeys, validUrl, type Plan, type Settings, type Template } from './model'
+import { buildDraft, mergeSettings, requiredRules, ruleKeys, validUrl, type Directory, type Plan, type Settings, type Template } from './model'
 
-const props = defineProps<{ scopeId: number; country: string; templates: Template[]; plan?: Plan }>()
+const props = defineProps<{ scopeId: number; country: string; templates: Template[]; plan?: Plan; directory?: Directory }>()
 const emit = defineEmits<{ saved: [value: Plan]; close: [] }>()
 const { t } = useI18n()
 const { busy, error, run } = useAction()
@@ -23,7 +23,14 @@ const settings = ref<Settings>(original ? mergeSettings(original.settings) : {
   requestUrl: '', countryFilter: props.country, format: 'HTML', datePattern: 'uuuu-MM-dd', timezone: null, rules: {},
 })
 settings.value.countryFilter = props.country
-const optionalKeys = computed(() => [...new Set([...ruleKeys, ...Object.keys(settings.value.rules)])].filter(k => !requiredRules.includes(k)))
+const labelMode = computed({
+  get: () => settings.value.rules.examLabelMode || 'EXACT',
+  set: (mode: string) => {
+    if (mode === 'EXACT' && !template.value?.defaults.rules.examLabelMode) delete settings.value.rules.examLabelMode
+    else settings.value.rules.examLabelMode = mode
+  },
+})
+const optionalKeys = computed(() => [...new Set([...ruleKeys, ...Object.keys(settings.value.rules)])].filter(k => k !== 'examLabelMode' && !requiredRules.includes(k)))
 const optional = ref(optionalKeys.value.some(k => settings.value.rules[k]))
 function apply(merge: boolean) {
   if (!template.value) return
@@ -83,6 +90,15 @@ function submit() {
         <input v-model.trim="settings.rules[key]" maxlength="1024">
       </label>
     </div>
+    <label v-if="directory || settings.rules.examLabelMode">{{ t('src.labelMode') }}
+      <select v-model="labelMode">
+        <option value="EXACT">{{ t('src.labelExact') }}</option>
+        <option v-if="directory" :value="directory.mode">{{ t('src.labels.' + directory.mode) }}</option>
+        <option v-if="labelMode !== 'EXACT' && labelMode !== directory?.mode" :value="labelMode" disabled>
+          {{ labelMode }}
+        </option>
+      </select>
+    </label>
     <details :open="optional">
       <summary>{{ t('src.moreRules') }}</summary>
       <div class="fields">

@@ -27,3 +27,7 @@
   .sources .diff { grid-template-columns: 1fr auto 1fr; }
   .sources .diff code { grid-column: 1 / -1; }
 }
+.sources .lookup { margin-block: 16px; border-left: 3px solid var(--blue); padding-left: 12px; }
+.sources .lookup p { margin-top: 4px; }
+.sources a { color: var(--blue); font-size: 14px; text-underline-offset: 3px; }
+.sources .snapshot { overflow-wrap: anywhere; }

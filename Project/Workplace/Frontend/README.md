@@ -93,3 +93,9 @@ npm run dev -- --host localhost
 仅超级管理员可修改[保留策略](src/admin/operations/Retention.vue)。全局设置与单个来源计划独立校验版本。按计划 ID 查询上限，清空天数可恢复全局策略。来源上限到期可能取消待办。手动清理按已保存的策略执行，需勾选确认。若请求超时，先查调度日志中的 RETENTION_CLEANUP 及清理计数，再决定是否重试。
 
 [单元测试](tests/operations.test.ts)检查动作、版本、时区和期限边界。[浏览器测试](tests/operations.spec.ts)使用隔离接口验证筛选、审核、冲突和清理确认。真实来源接入与首批核验按 [B10 计划](../../doc/GIT_SCHEDULE.md)单独验收。
+
+## B10 来源接入核对
+
+配合[新版后端](../Backend/README.md#b10-来源接入核对)使用。在“来源与采集”选择 IELTS Academic、IELTS General Training 或 Goethe-Zertifikat 的组合后，可手动打开对应品牌的考点目录。页面不会自动请求目录或将其填入来源。草稿的“考试名称解析”默认精确匹配，核实日程列的实际内容后再选品牌规则。
+
+发布配置后，展开[核对接入记录](src/admin/sources/EvidencePanel.vue)，核对生效哈希、在线请求与首审批次。记录按查询时点显示，点击“重新核对”刷新。版本冲突时先刷新来源状态。点击“打开公开查询”按同一国家、考试类型查看结果，逐场核对引用地址。同组合可能有其他来源，公开列表总数与单来源计数可以不同。

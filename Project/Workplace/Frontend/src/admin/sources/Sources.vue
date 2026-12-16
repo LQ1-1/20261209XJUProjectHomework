@@ -9,7 +9,7 @@ import Editor from '../Editor.vue'
 import Feedback from '../Feedback.vue'
 import DraftEditor from './DraftEditor.vue'
 import PlanPanel from './PlanPanel.vue'
-import type { Plan, Scope, Template } from './model'
+import { officialDirectory, type Plan, type Scope, type Template } from './model'
 import './sources.css'
 
 const { t, locale } = useI18n()
@@ -23,6 +23,12 @@ const scopeId = ref<number>()
 const planId = ref<number>()
 const scope = computed(() => scopes.data.value?.find(s => s.id === scopeId.value))
 const country = computed(() => countries.data.value?.find(c => c.id === scope.value?.countryId))
+const directory = computed(() => {
+  const catalogData = catalog.data.value
+  const type = catalogData?.types.find(row => row.id === scope.value?.typeId)
+  const brand = catalogData?.brands.find(row => row.id === type?.brandId)
+  return officialDirectory(brand?.name, type?.name)
+})
 const plans = useRead<Plan[]>(() => scope.value && 'sources?scopeId=' + scope.value.id)
 const templates = useRead<Template[]>(() => scope.value &&
   'sources/templates?countryId=' + scope.value.countryId + '&typeId=' + scope.value.typeId)
@@ -132,10 +138,14 @@ function refresh() {
         </label>
         <button :disabled="!country || !templates.data.value" @click="newSource = true"><Plus :size="16" />{{ t('src.addPlan') }}</button>
       </div>
+      <div v-if="directory" class="lookup">
+        <a :href="directory.url" target="_blank" rel="noopener noreferrer">{{ t('src.lookup.' + directory.mode) }} ↗</a>
+        <p>{{ t('src.lookupHint') }}</p>
+      </div>
       <p v-if="!plans.data.value.length && !templates.data.value?.length" class="blank">{{ t('src.noTemplates') }}</p>
-      <PlanPanel v-if="plan && country" :key="plan.id" :plan="plan" :country="country.code!"
+      <PlanPanel v-if="plan && country" :key="plan.id" :plan="plan" :country="country.code!" :directory="directory"
         :templates="templates.data.value" @update="update" />
-      <DraftEditor v-if="newSource && country && templates.data.value" :scope-id="scope.id" :country="country.code!"
+      <DraftEditor v-if="newSource && country && templates.data.value" :scope-id="scope.id" :country="country.code!" :directory="directory"
         :templates="templates.data.value" @close="newSource = false" @saved="created" />
     </template>
     <Editor v-if="editing" :busy="busy" :error="error" :title="t(editing.version == null ? 'src.addScope' : 'src.editScope')"

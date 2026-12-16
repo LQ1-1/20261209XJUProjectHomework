@@ -20,7 +20,7 @@ function plan(): Plan {
     availableTemplate: template, ignoredVersion: null }
 }
 
-async function setup(page: Page, source: Plan, limited = false) {
+async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS') {
   const writes: { path: string; method: string; body: string | null; token?: string }[] = []
   const access: Access = { lastAttemptAt: stamp, lastSuccessAt: null, lastHttpStatus: 429,
     nextAllowedAt: new Date(Date.now() + 26 * 3600000).toISOString() }
@@ -36,7 +36,10 @@ async function setup(page: Page, source: Plan, limited = false) {
     if (path === 'auth/csrf') return respond({ headerName: 'X-Test', token: 'csrf' })
     if (path.startsWith('admin/exams?')) return respond({ items: [], total: 0 })
     if (path === 'admin/geography/countries') return respond([{ id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
-    if (path === 'admin/catalog') return respond({ types: [{ id: 1, name: 'Test' }], brands: [], languages: [] })
+    if (path === 'admin/catalog') return respond({
+      types: [{ id: 1, brandId: 8, name: brand === 'IELTS' ? 'IELTS Academic' : 'Goethe-Zertifikat' }],
+      brands: [{ id: 8, name: brand }], languages: [],
+    })
     if (path === 'admin/sources/template-updates') return respond(source.live ? [
       { planId: 12, templateId: 'example', currentVersion: 1, availableVersion: 2 },
     ] : [])
@@ -207,4 +210,58 @@ test('an unreviewed draft does not block manual collection of the authorized liv
   await confirm(page, '立即采集')
   await expect(page.getByText(/任务 #71 已受理/)).toBeVisible()
   expect(requestBody).toEqual({ version: 4 })
+})
+
+for (const [brand, mode, url] of [
+  ['IELTS', 'IELTS', 'https://ielts.org/test-centres'],
+  ['Goethe', 'GOETHE', 'https://www.goethe.de/en/spr/prf.html'],
+] as const) {
+  test(brand + ' directory is lookup-only and label mapping is opt-in', async ({ page }) => {
+    const external: string[] = []
+    await page.route('https://**', route => { external.push(route.request().url()); return route.abort() })
+    const writes = await setup(page, plan(), false, brand)
+    const link = page.getByRole('link', { name: new RegExp(brand) })
+    await expect(link).toHaveAttribute('href', url)
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    await button(page, '添加来源').click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('实际请求地址')).toHaveValue('')
+    await expect(dialog.getByLabel('官方引用地址')).toHaveValue('')
+    await button(page, '取消').click()
+    await button(page, '编辑草稿').click()
+    const select = dialog.getByRole('combobox', { name: '考试名称解析' })
+    await expect(select).toHaveValue('EXACT')
+    await select.selectOption(mode)
+    await button(page, '保存草稿').click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    expect(JSON.parse(writes[0]!.body!).draft.custom.rules.examLabelMode).toBe(mode)
+    expect(external).toEqual([])
+  })
+}
+
+test('source records show live evidence on demand and clear stale counts on conflict', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 })
+  const writes = await setup(page, { ...plan(), live: snapshot, livePermission: grant, enabled: true, verification: 'APPROVED' })
+  let reads = 0
+  await page.route('**/admin/sources/12/evidence?version=4', route => {
+    if (++reads > 1) return route.fulfill({ status: 409 })
+    return route.fulfill({ json: {
+      planId: 12, version: 4, countryId: 5, typeId: 1, configHash: 'a'.repeat(64), checkedAt: stamp, verification: 'APPROVED',
+      access: { taskId: 9, requestId: 10, httpStatus: 200, permissionId: 6, finishedAt: stamp },
+      firstReview: { taskId: 18, batchId: 20, status: 'COMPLETED', result: 'APPROVE',
+        resolvedAt: stamp, resolvedBy: 1, validRows: 2, issueRows: 1 },
+      examples: [{ sessionId: 13, examDate: '2028-01-08', total: 1 }],
+    } })
+  })
+  await button(page, '核对接入记录').click()
+  await expect(page.getByText(/在线测试 #9 · 请求 #10/)).toBeVisible()
+  await expect(page.getByText(/首次批量审核 #18 · 批次 #20/)).toBeVisible()
+  await expect(page.getByText('#13 · 2028-01-08')).toBeVisible()
+  await expect(page.getByRole('link', { name: /打开公开查询/ })).toHaveAttribute('href', '/?countryIds=5&typeIds=1')
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375)
+  await page.getByLabel('语言', { exact: true }).selectOption('en')
+  await button(page, 'Check again').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByText('#13 · 2028-01-08')).toHaveCount(0)
+  expect(writes).toHaveLength(0)
 })

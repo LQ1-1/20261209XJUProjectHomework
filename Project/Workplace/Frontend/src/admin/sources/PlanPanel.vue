@@ -13,10 +13,11 @@ import DraftEditor from './DraftEditor.vue'
 import ReviewEditor from './ReviewEditor.vue'
 import SamplePanel from './SamplePanel.vue'
 import DispatchInfo from './DispatchInfo.vue'
+import EvidencePanel from './EvidencePanel.vue'
 import SnapshotInfo from './SnapshotInfo.vue'
-import { blocked, verified, remaining, type Dispatch, type Plan, type Template, type Task } from './model'
+import { blocked, verified, remaining, type Directory, type Dispatch, type Plan, type Template, type Task } from './model'
 
-const props = defineProps<{ plan: Plan; country: string; templates?: Template[] }>()
+const props = defineProps<{ plan: Plan; country: string; templates?: Template[]; directory?: Directory }>()
 const emit = defineEmits<{ update: [value: Plan] }>()
 const { t } = useI18n()
 const base = 'sources/' + props.plan.id
@@ -28,6 +29,7 @@ const loading = ref(false)
 const dispatchError = ref('')
 const notice = ref('')
 const taskId = ref<number>()
+const evidenceOpen = ref(false)
 const sampleOpen = ref(false)
 type Action = 'discard' | 'publish' | 'revoke' | 'enable' | 'disable' | 'resume' | 'ignore' | 'ONLINE_TEST' | 'COLLECTION'
 const modal = ref<Action | 'editDraft' | 'review'>()
@@ -154,6 +156,10 @@ const { zone: displayZone } = useDisplayZone()
       <SnapshotInfo :label="t('src.live')" :config="plan.live" :grant="plan.livePermission" :reason="liveReason" />
       <SnapshotInfo :label="t('src.draft')" :config="plan.draft" :grant="plan.draftPermission" :reason="draftReason" />
     </div>
+    <button v-if="plan.live" class="sample-toggle" :aria-expanded="evidenceOpen" @click="evidenceOpen = !evidenceOpen">
+      {{ t('src.checkSource') }} <span aria-hidden="true">{{ evidenceOpen ? '−' : '+' }}</span>
+    </button>
+    <EvidencePanel v-if="plan.live && evidenceOpen" :key="[plan.version, plan.verification, plan.scope.version].join('/')" :plan="plan" />
     <details v-if="plan.draft">
       <summary>{{ t('src.diff') }} · #{{ plan.draftBy }} · {{ plan.draftAt && adminTime(plan.draftAt, displayZone) }} {{ displayZone }}</summary>
       <Changes :before="plan.live?.settings" :after="plan.draft.settings" />
@@ -180,7 +186,7 @@ const { zone: displayZone } = useDisplayZone()
     <Feedback :pending="loading" :error="dispatchError" :retry="() => refresh()" />
     <DispatchInfo v-if="dispatch" :status="dispatch" :now="now" />
     <DraftEditor v-if="modal === 'editDraft' && templates" :plan="editing" :scope-id="editing.scope.id"
-      :templates="templates" :country="country" @close="open(undefined)" @saved="saved" />
+      :templates="templates" :country="country" :directory="directory" @close="open(undefined)" @saved="saved" />
     <ReviewEditor v-else-if="modal === 'review'" :plan="editing" @close="open(undefined)" @saved="saved" />
     <Editor v-else-if="modal" :title="t('src.' + modal)" :action="t('src.' + modal)" :busy="busy"
       :error="error" @save="submit" @close="open(undefined)">
