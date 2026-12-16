@@ -67,6 +67,8 @@ abstract class DispatchFixture {
     final String host = UUID.randomUUID() + ".example.org";
     final String url = "https://" + host + "/list?country=DE";
 
+    String examType() { return "IELTS Academic"; }
+
     @BeforeEach
     void setup() {
         clock.time = START;
@@ -75,7 +77,7 @@ abstract class DispatchFixture {
         http.during = () -> {};
         actor = admins.superAdmin().getId();
         long country = sql.queryForObject("SELECT id FROM country WHERE code='DE'", Long.class);
-        long type = sql.queryForObject("SELECT id FROM exam_type WHERE name='IELTS Academic'", Long.class);
+        long type = sql.queryForObject("SELECT id FROM exam_type WHERE name=?", Long.class, examType());
         scope = sources.saveScope(new ScopeInput(country, type, 7, true, null), actor);
     }
 

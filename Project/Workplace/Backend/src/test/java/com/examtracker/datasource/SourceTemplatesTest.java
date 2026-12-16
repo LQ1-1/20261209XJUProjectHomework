@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class SourceTemplatesTest {
     private static SourceTemplates templates;
-    private static final SourceMapper.Directory DE = new SourceMapper.Directory("DE", "IELTS Academic", true);
+    private static final SourceMapper.Directory DE = new SourceMapper.Directory("DE", "IELTS Academic", "IELTS", true);
     private static final Draft DEFAULTS = new Draft("Name", null, "fixture", 2, null);
 
     @BeforeAll
@@ -29,7 +29,7 @@ class SourceTemplatesTest {
         assertThatThrownBy(() -> templates.resolve(new Draft("Old", null, "fixture", 1, null), DE, 1, null))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> templates.resolve(DEFAULTS,
-                new SourceMapper.Directory("GB", "IELTS Academic", true), 1, null))
+                new SourceMapper.Directory("GB", "IELTS Academic", "IELTS", true), 1, null))
                 .isInstanceOf(ResponseStatusException.class);
     }
 

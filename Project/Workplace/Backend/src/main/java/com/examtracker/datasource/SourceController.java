@@ -37,6 +37,11 @@ class SourceController {
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) { return service.get(id); }
 
+    @GetMapping("/{id}/evidence")
+    Evidence evidence(@PathVariable long id, @RequestParam long version) {
+        return service.evidence(id, version);
+    }
+
     @PostMapping
     Detail create(@Valid @RequestBody Create input, @AuthenticationPrincipal AdminPrincipal actor) {
         return service.create(input, actor.id());

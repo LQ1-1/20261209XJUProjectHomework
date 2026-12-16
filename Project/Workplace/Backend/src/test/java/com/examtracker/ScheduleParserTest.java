@@ -119,6 +119,42 @@ class ScheduleParserTest extends SessionFixture {
     }
 
     @Test
+    void brandedLabelsAreOptInAndNeverTreatUnrecognizedVariantsAsEmpty() {
+        var rules = new HashMap<>(html.rules());
+        rules.put("examLabelMode", "IELTS");
+        var settings = new Settings(source,"DE",Format.HTML,rules,html.datePattern(),null);
+        String page = PAGE.replace("Other test", "General Training").replace("IELTS Academic","Academic");
+        var result = parser.parse(country,type,settings,page.getBytes(UTF_8));
+        assertThat(result.validCount()).isOne();
+        assertThat(result.rows().getFirst().examName()).isEqualTo("IELTS Academic");
+        assertThat(parser.parse(country,type,settings,page.replace("Academic","Academic for UKVI").getBytes(UTF_8))
+                .failure()).isEqualTo("UNKNOWN_EXAM_LABEL");
+        assertThat(parser.parse(country,type,html,page.getBytes(UTF_8)).rows()).isEmpty();
+    }
+
+    @Test
+    void goetheLevelMustBeExplicitAndAgreeWithAnySeparateField() {
+        long goethe = catalog.list(true).types().stream().filter(t -> t.name().equals("Goethe-Zertifikat"))
+                .findFirst().orElseThrow().id();
+        var settings = new Settings(source,"DE",Format.JSON,Map.of("rows","items","total","count",
+                "country","country","examName","title","examLabelMode","GOETHE","level","level",
+                "date","date","city","city"),"uuuu-MM-dd",null);
+        String page = """
+                {"count":1,"items":[{"country":"DE","title":"Goethe-Zertifikat B1",
+                "level":"B1","date":"2028-05-01","city":"Berlin"}]}
+                """;
+        var entry = parser.parse(country,goethe,settings,page.getBytes(UTF_8)).rows().getFirst();
+        assertThat(entry.valid()).isTrue();
+        assertThat(entry.levelName()).isEqualTo("B1");
+        assertThat(entry.levelId()).isNotNull();
+        assertThat(parser.parse(country,type,settings,page.getBytes(UTF_8)).failure()).isEqualTo("LABEL_SCOPE_MISMATCH");
+        assertThat(parser.parse(country,goethe,settings,page.replace("Zertifikat B1","Zertifikat B2")
+                .getBytes(UTF_8)).rows().getFirst().issues()).contains("CONFLICTING_LEVEL");
+        assertThat(parser.parse(country,goethe,settings,page.replace("B1","B1/B2").getBytes(UTF_8))
+                .outcome()).isEqualTo(Outcome.FAILED);
+    }
+
+    @Test
     void manualSampleIsPrivateReparsableAndNeverCertifiesADraft() throws Exception {
         var scope = sources.saveScope(new ScopeInput(country,type,7,true,null),actor);
         var p = sources.create(new Create(scope.id(),source,new Draft("Sample",null,null,null,html)),actor);

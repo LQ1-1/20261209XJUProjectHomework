@@ -74,6 +74,45 @@ class ReviewFlowTest extends DispatchFixture {
     }
 
     @Test
+    void evidenceFollowsLiveVerificationAndPublicVisibilityWithoutIssuingRequests() throws Exception {
+        var draft = jsonDraft();
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var admin = user(new AdminPrincipal(admins.superAdmin()));
+        String path = "/api/v1/admin/sources/" + draft.id() + "/evidence?version=";
+        mvc.perform(get(path + draft.version())).andExpect(status().isUnauthorized());
+        mvc.perform(get(path + draft.version()).with(admin)).andExpect(status().isConflict());
+        respond(page(1,6));
+        var online = service.request(draft.id(),draft.version(),SourceData.Purpose.ONLINE_TEST,actor);
+        assertThat(worker.runOne(processor)).isTrue();
+        var live = enable(draft);
+        assertThat(worker.runOne(processor)).isTrue();
+        var first = only(Kind.FIRST_BATCH);
+        mvc.perform(get(path + draft.version()).with(admin)).andExpect(status().isConflict());
+        mvc.perform(get(path + live.version()).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.access.taskId").value(online.id()))
+                .andExpect(jsonPath("$.access.httpStatus").value(200))
+                .andExpect(jsonPath("$.firstReview.taskId").value(first.id()))
+                .andExpect(jsonPath("$.firstReview.validRows").value(6))
+                .andExpect(jsonPath("$.examples").isEmpty());
+        decide(first,Action.APPROVE);
+        var report = sources.evidence(live.id(),live.version());
+        assertThat(report.verification()).isEqualTo(SourceData.Verification.APPROVED);
+        assertThat(report.firstReview().result()).isEqualTo("APPROVE");
+        assertThat(report.examples()).hasSize(5);
+        assertThat(report.examples().getFirst().total()).isEqualTo(6);
+        mvc.perform(get("/api/v1/public/exams")).andExpect(jsonPath("$.total").value(6))
+                .andExpect(jsonPath("$.items[0].exam.id").value(report.examples().getFirst().sessionId()));
+        var edited = sources.edit(live.id(),new SourceData.Edit(live.version(),draft(url + "&other")),actor);
+        assertThat(sources.evidence(live.id(),edited.version()).configHash()).isEqualTo(live.live().hash());
+        sql.update("UPDATE collection_task SET log_retired=TRUE WHERE id=?",online.id());
+        assertThat(sources.evidence(live.id(),edited.version()).access()).isNull();
+        var revoked = sources.revoke(live.id(),edited.version(),actor);
+        assertThat(sources.evidence(live.id(),revoked.version()).examples()).isEmpty();
+        mvc.perform(get("/api/v1/public/exams")).andExpect(jsonPath("$.total").value(0));
+        assertThat(http.calls).hasValue(1);
+    }
+
+    @Test
     void latestCompleteBatchSupersedesThePreviewAndSeparatesInvalidRows() {
         liveJson();
         collect(JSON);

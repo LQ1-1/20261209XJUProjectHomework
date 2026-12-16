@@ -7,11 +7,11 @@ import java.util.List;
 
 @Mapper
 interface ParserDirectory {
-    record Target(String country, String examName) {}
+    record Target(String country, String examName, String brand) {}
     record Level(long id, String name, boolean enabled) {}
 
     @Select("""
-        SELECT c.code, t.name FROM country c JOIN exam_type t ON t.id=#{type}
+        SELECT c.code, t.name, b.name AS brand FROM country c JOIN exam_type t ON t.id=#{type}
         JOIN exam_brand b ON b.id=t.brand_id JOIN exam_language l ON l.id=t.language_id
         WHERE c.id=#{country} AND c.enabled AND t.enabled AND b.enabled AND l.enabled
         """)

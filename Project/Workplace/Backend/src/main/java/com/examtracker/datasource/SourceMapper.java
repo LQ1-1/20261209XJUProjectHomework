@@ -1,6 +1,7 @@
 package com.examtracker.datasource;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.examtracker.exam.session.SearchSql;
 import org.apache.ibatis.annotations.*;
 import java.time.Instant;
 import java.util.List;
@@ -8,15 +9,43 @@ import static com.examtracker.datasource.SourceData.*;
 
 @Mapper
 interface SourceMapper extends BaseMapper<SourcePlan> {
-    record Directory(String country, String examType, boolean active) {}
+    record Directory(String country, String examType, String brand, boolean active) {}
 
     @Select("""
-        SELECT c.code,t.name,(c.enabled AND t.enabled AND b.enabled AND l.enabled)
+        SELECT c.code,t.name,b.name AS brand,(c.enabled AND t.enabled AND b.enabled AND l.enabled)
         FROM country c JOIN exam_type t ON t.id=#{type}
         JOIN exam_brand b ON b.id=t.brand_id JOIN exam_language l ON l.id=t.language_id
         WHERE c.id=#{country}
         """)
     Directory directory(long country, long type);
+
+    @Select("""
+        SELECT id,request_id,http_status,permission_id,finished_at FROM collection_task
+        WHERE id=#{task} AND plan_id=#{plan} AND config_hash=#{hash} AND purpose='ONLINE_TEST'
+          AND status='SUCCESS' AND request_id IS NOT NULL AND http_status=200 AND NOT log_retired
+        """)
+    AccessRecord access(long plan, String hash, long task);
+
+    // A task can outlive its staging data. Keep the decision visible without reconstructing expired counts.
+    @Select("""
+        SELECT t.id,t.batch_id,t.status,t.result,t.resolved_at,t.resolved_by,b.valid_count,b.issue_count
+        FROM source_verification v JOIN review_task t ON t.verification_id=v.id AND t.kind='FIRST_BATCH'
+        LEFT JOIN collection_batch b ON b.id=t.batch_id
+        WHERE v.source_id=#{source} AND v.country_id=#{country} AND v.parser_config_hash=#{hash}
+        ORDER BY t.id DESC LIMIT 1
+        """)
+    FirstReview firstReview(long source, long country, String hash);
+
+    @Select("SELECT s.id,s.exam_date_start,COUNT(*) OVER()" + SearchSql.ACTIVE_EXAMS + """
+         AND s.country_id=#{country} AND s.type_id=#{type}
+         AND EXISTS (
+           SELECT 1 FROM public_citation c JOIN exam_session_source x
+             ON x.session_id=c.session_id AND x.source_id=c.source_id
+           JOIN source_verification v ON v.id=x.verification_id
+           WHERE c.session_id=s.id AND c.source_id=#{source} AND v.parser_config_hash=#{hash})
+         ORDER BY s.exam_date_start,s.id LIMIT 5
+        """)
+    List<PublicExample> examples(long source, long country, long type, String hash, Instant now);
 
     @Select("SELECT setting_value FROM system_setting WHERE setting_key='collection.default_interval_days'")
     int defaultDays();

@@ -1,5 +1,6 @@
 package com.examtracker.datasource;
 
+import com.examtracker.datasource.adapter.ExamLabel;
 import jakarta.validation.Validator;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.HttpStatus;
@@ -66,6 +67,7 @@ class SourceTemplates {
             throw invalid();
         }
         validate(settings);
+        if (!matchesExam(settings, directory)) throw invalid();
         // Keep the request URL verbatim, including parameter order. B06 owns request deduplication.
         String target = digest(List.of(scopeId, settings.requestUrl(), settings.countryFilter()));
         String hash = digest(List.of(target, settings));
@@ -92,6 +94,15 @@ class SourceTemplates {
                 custom.format() == null ? base.format() : custom.format(), rules,
                 custom.datePattern() == null ? base.datePattern() : custom.datePattern(),
                 custom.timezone() == null ? base.timezone() : custom.timezone());
+    }
+
+    static boolean matchesExam(Settings settings, SourceMapper.Directory directory) {
+        try {
+            return ExamLabel.Mode.valueOf(settings.rules().getOrDefault("examLabelMode", "EXACT"))
+                    .supports(directory.brand(), directory.examType());
+        } catch (IllegalArgumentException unknown) {
+            return false;
+        }
     }
 
     static void checkUrl(String url) {
