@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../access/session'
 import { useDisplayZone } from '../time'
@@ -21,7 +21,12 @@ const { t } = useI18n()
 const { busy, error, run } = useAction()
 const text = ref('')
 const file = ref<HTMLInputElement>()
-const picked = ref<File>()
+const picked = ref<File[]>([])
+const maxPages = computed(() => Number(props.plan.draft?.settings.rules.maxPages ?? 1))
+function selectFiles() {
+  picked.value = Array.from(file.value?.files ?? [])
+    .sort((a,b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+}
 const result = ref<Preview>()
 const origin = ref('')
 const base = 'sources/' + props.plan.id + '/sample'
@@ -29,15 +34,18 @@ const base = 'sources/' + props.plan.id + '/sample'
 function reset() {
   text.value = ''
   if (file.value) file.value.value = ''
-  picked.value = undefined
+  picked.value = []
 }
 function preview(action: '' | '/reparse' | '/online-preview') {
-  const data = action ? undefined : picked.value ?? new Blob([text.value])
+  const files = action ? [] : picked.value
+  const data = action ? undefined : new Blob(files.length ? files : [text.value])
+  const sizes = files.length > 1 ? '&pageSizes=' + files.map(f => f.size).join(',') : ''
   result.value = undefined
   origin.value = ''
+  if (files.length > maxPages.value || files.some(f => !f.size)) { error.value = 'samplePages'; return }
   if (data && (!data.size || data.size > 2 * 1024 * 1024)) { error.value = 'sampleSize'; return }
   run(async () => {
-    result.value = await api<Preview>(base + action + '?version=' + props.plan.version, 'POST', data)
+    result.value = await api<Preview>(base + action + '?version=' + props.plan.version + sizes, 'POST', data)
     origin.value = action === '/online-preview' ? 'onlineCache' : 'manual'
     reset()
   })
@@ -58,11 +66,13 @@ const { zone: displayZone } = useDisplayZone()
   <section class="stack">
     <p>{{ t('src.sampleHint') }}</p>
     <fieldset class="stack" :disabled="busy" v-if="plan.draft">
-      <label>{{ t('src.paste') }}<textarea v-model="text" :disabled="!!picked" rows="5" spellcheck="false" autocomplete="off"></textarea></label>
+      <label>{{ t('src.paste') }}<textarea v-model="text" :disabled="!!picked.length" rows="5" spellcheck="false" autocomplete="off"></textarea></label>
       <label>{{ t('src.file') }}<input ref="file" type="file" accept=".html,.htm,.json,.txt"
-        :disabled="!!text" @change="picked = file?.files?.[0]"></label>
+        :multiple="maxPages > 1" :disabled="!!text" @change="selectFiles"></label>
+      <p v-if="maxPages > 1">{{ t('src.multiSample', { n: maxPages }) }}</p>
+      <ol v-if="picked.length > 1"><li v-for="(item,i) in picked" :key="i">{{ item.name }}</li></ol>
       <div class="actions">
-        <button class="primary" :disabled="!text.trim() && !picked" @click="preview('')">{{ t('src.parse') }}</button>
+        <button class="primary" :disabled="!text.trim() && !picked.length" @click="preview('')">{{ t('src.parse') }}</button>
         <button @click="preview('/reparse')">{{ t('src.reparse') }}</button>
         <button :disabled="!onlineAllowed" @click="preview('/online-preview')">{{ t('src.onlineCache') }}</button>
       </div>

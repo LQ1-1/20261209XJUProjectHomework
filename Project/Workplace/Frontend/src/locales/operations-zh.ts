@@ -1,6 +1,10 @@
 import type en from './operations-en'
 
 export default {
+  globalLimits: '全局阈值', changeGlobal: '修改全局阈值', changeSource: '修改来源阈值',
+  overridden: '使用来源专属阈值', useGlobal: '恢复全局阈值', resetLimits: '清除这项来源的专属设置，后续批次将使用最新的全局阈值。',
+  percent: '缺失比例（%）', minimum: '最少缺失条数', absolute: '绝对缺失条数',
+  missingHelp: '当缺失比例和最少缺失条数同时达标，或达到绝对缺失条数时，暂停该批次更新并提交审核。已有记录且本批结果为空时始终触发保护。',
   countries: '启用国家', brands: '启用品牌', sources: '启用来源', exams: '有效场次',
   plans: '来源计划', pending: '待办分类', recent: '最近采集', exceptions: '最近异常',
   plan: { UNAUTHORIZED: '授权无效', PAUSED: '已暂停', PENDING: '排队中', RUNNING: '执行中',

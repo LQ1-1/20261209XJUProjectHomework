@@ -1,7 +1,10 @@
 import type en from './admin-en'
 
 export default {
+  samplePages: '文件不能为空，数量不能超过草稿设定的最多页数。',
+  pageRules: '请确认页码参数位于网址末尾、初值为 1，并填写分页规则以及 total 或 complete。',
   unknownCity: '请先核实未知城市并从地理字典选择。若城市缺失，请先补充字典。',
+  missingPolicy: '缺失保护',
   dashboard: '仪表盘', reviews: '公共审核池', logs: '审计日志', retention: '保留策略',
   retentionRange: '请填写 1 至 36500 的整数天数。批次统计期限不得短于已发布或拒绝记录的期限。',
   needRule: '草稿至少需要一条解析规则。',

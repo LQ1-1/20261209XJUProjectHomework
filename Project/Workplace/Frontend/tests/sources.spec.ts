@@ -20,7 +20,7 @@ function plan(): Plan {
     availableTemplate: template, ignoredVersion: null }
 }
 
-async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS') {
+async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS', sg?: Template) {
   const writes: { path: string; method: string; body: string | null; token?: string }[] = []
   const access: Access = { lastAttemptAt: stamp, lastSuccessAt: null, lastHttpStatus: 429,
     nextAllowedAt: new Date(Date.now() + 26 * 3600000).toISOString() }
@@ -35,7 +35,7 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS')
     if (path === 'auth/me') return respond({ id: 1, role: 'ADMIN', username: 'editor', version: 1, mustChangePassword: false })
     if (path === 'auth/csrf') return respond({ headerName: 'X-Test', token: 'csrf' })
     if (path.startsWith('admin/exams?')) return respond({ items: [], total: 0 })
-    if (path === 'admin/geography/countries') return respond([{ id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
+    if (path === 'admin/geography/countries') return respond([sg ? { id: 5, code: 'SG', names: { zh: '新加坡', en: 'Singapore' } } : { id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
     if (path === 'admin/catalog') return respond({
       types: [{ id: 1, brandId: 8, name: brand === 'IELTS' ? 'IELTS Academic' : 'Goethe-Zertifikat' }],
       brands: [{ id: 8, name: brand }], languages: [],
@@ -44,7 +44,7 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS')
       { planId: 12, templateId: 'example', currentVersion: 1, availableVersion: 2 },
     ] : [])
     if (path === 'admin/sources/scopes') return respond([scope])
-    if (path === 'admin/sources/templates?countryId=5&typeId=1') return respond([template])
+    if (path === 'admin/sources/templates?countryId=5&typeId=1') return respond([sg ?? template])
     if (path === 'admin/sources?scopeId=3') return respond([source])
     if (path === 'admin/sources/12' && method === 'GET') return respond(source)
     if (path === 'admin/sources/12/dispatch') {
@@ -60,7 +60,7 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS')
       return respond({ processorReady: true, state: { schedule: null, onlineTest: source.draft && (recent.length || limited) ? access : null,
         collection: source.live ? access : null, recent } })
     }
-    if (path === 'admin/sources/12/sample?version=4') {
+    if (path.startsWith('admin/sources/12/sample?version=4')) {
       return respond({ complete: true, failure: null, total: 1, valid: 1, expiresAt: stamp,
         rows: [{ examName: 'Test', examDateStart: '2028-05-18', cityName: null, issues: [] }] })
     }
@@ -264,4 +264,67 @@ test('source records show live evidence on demand and clear stale counts on conf
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByText('#13 · 2028-01-08')).toHaveCount(0)
   expect(writes).toHaveLength(0)
+})
+
+test('grouped drafts validate the page parameter and preserve all selectors on conflict', async ({ page }) => {
+  const writes = await setup(page, plan())
+  await button(page, '编辑草稿').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('解析格式').selectOption('ADAPTER')
+  await dialog.getByLabel('分组原文格式').selectOption('JSON')
+  await dialog.getByLabel('groups', { exact: true }).fill('sections')
+  await dialog.getByLabel('examName', { exact: true }).fill('group:name')
+  await dialog.getByLabel('启用按页码采集').check()
+  await dialog.getByLabel('当前页码路径').fill('current')
+  await dialog.getByLabel('总页数路径').fill('pages')
+  const url = dialog.getByLabel('实际请求地址')
+  await url.fill('https://example.invalid/list?page=9&page=1')
+  await button(page, '保存草稿').click()
+  await expect(dialog.getByRole('alert')).toContainText('页码参数')
+  expect(writes).toHaveLength(0)
+  await url.fill('https://example.invalid/list?page=1')
+  await button(page, '保存草稿').click()
+  await expect(dialog.getByRole('alert')).toContainText('记录已更新')
+  await expect(dialog.getByLabel('当前页码路径')).toHaveValue('current')
+  expect(JSON.parse(writes[0]!.body!).draft.custom).toMatchObject({ format: 'ADAPTER', rules: {
+    groups: 'sections', adapterFormat: 'JSON', examName: 'group:name', pageParam: 'page', maxPages: '5',
+    pageNumber: 'current', pageCount: 'pages',
+  } })
+})
+
+test('Singapore candidate selection is local, locked and conveys no permission', async ({ page }) => {
+  const external: string[] = []
+  await page.route('https://**', route => { external.push(route.request().url()); return route.abort() })
+  const sg: Template = { id: 'ielts.sg.idp', version: 1, defaults: { ...template.defaults,
+    countryFilter: 'SG', format: 'ADAPTER', requestUrl: 'https://ielts.idp.com/singapore/test-dates/singapore',
+    rules: { ...template.defaults.rules, adapter: 'IELTS_IDP_SG' } } }
+  const writes = await setup(page, plan(), false, 'IELTS', sg)
+  await button(page, '添加来源').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: '配置模板' }).selectOption(sg.id)
+  await expect(dialog.getByText(/尚未通过真实在线验证/)).toBeVisible()
+  await expect(dialog.getByText(/缺少年份/)).toBeVisible()
+  await expect(dialog.getByLabel('实际请求地址')).toHaveCount(0)
+  await expect(dialog.getByLabel('官方引用地址')).toHaveValue('')
+  await dialog.getByRole('combobox', { name: '配置模板' }).selectOption('')
+  await expect(dialog.getByLabel('实际请求地址')).toHaveValue('')
+  expect(writes).toEqual([])
+  expect(external).toEqual([])
+})
+
+test('multi-page previews use ordered UTF-8 bytes without sending file names', async ({ page }) => {
+  const source = structuredClone(plan())
+  Object.assign(source.draft!.settings.rules, { pageParam: 'page', maxPages: '10', pageNumber: 'num', pageCount: 'pages' })
+  const writes = await setup(page, source)
+  await button(page, '样本预览').click()
+  const files = ['{"num":2,"city":"新加坡"}','{"num":10}'].map((text, i) => ({
+    name: 'sample-' + (i ? 10 : 2) + '.json', mimeType: 'application/json', buffer: Buffer.from(text),
+  }))
+  await page.getByLabel('选择样本文件').setInputFiles([...files].reverse())
+  await expect(page.getByText('sample-2.json')).toBeVisible()
+  await button(page, '预览样本').click()
+  await expect(page.getByText('仅手动预览')).toBeVisible()
+  expect(writes[0]?.path).toBe('admin/sources/12/sample?version=4&pageSizes=' + files.map(f => f.buffer.length).join(','))
+  expect(writes[0]?.body).toBe(files.map(f => f.buffer.toString()).join(''))
+  await expect(button(page, '发布配置')).toBeDisabled()
 })

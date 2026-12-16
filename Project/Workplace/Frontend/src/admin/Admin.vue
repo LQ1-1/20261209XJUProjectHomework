@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, provide } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LayoutDashboard, ListChecks, ScrollText, Settings, CalendarDays, Database, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
+import { LayoutDashboard, ShieldAlert, ListChecks, ScrollText, Settings, CalendarDays, Database, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
 import { displayZoneKey, supportedZone } from './time'
 import Toolbar from '../shared/Toolbar.vue'
 import { user, restore, logout } from './access/session'
@@ -14,6 +14,7 @@ import Sources from './sources/Sources.vue'
 import Exams from './exams/Exams.vue'
 import Dashboard from './operations/Dashboard.vue'
 import Logs from './operations/Logs.vue'
+import MissingPolicy from './operations/MissingPolicy.vue'
 import Retention from './operations/Retention.vue'
 import Reviews from './review/Reviews.vue'
 import type { Summary } from './operations/model'
@@ -25,12 +26,12 @@ const { t } = useI18n()
 const { busy, error, run } = useAction()
 const icons = {
   dashboard: LayoutDashboard, exams: CalendarDays, geography: MapPin, catalog: Languages, sources: Database,
-  reviews: ListChecks, logs: ScrollText, retention: Settings, accounts: Users, passwordChange: KeyRound,
+  reviews: ListChecks, logs: ScrollText, retention: Settings, missingPolicy: ShieldAlert, accounts: Users, passwordChange: KeyRound,
 }
 type Section = keyof typeof icons
 const section = ref<Section>('exams')
 const sections = computed(() => (Object.keys(icons) as Section[]).filter(key =>
-  !['accounts', 'retention'].includes(key) || user.value?.role === 'SUPER_ADMIN'))
+  !['accounts', 'retention', 'missingPolicy'].includes(key) || user.value?.role === 'SUPER_ADMIN'))
 const zones = Intl.supportedValuesOf('timeZone')
 const kind = ref<Kind>()
 const logPlan = ref<number>()
@@ -79,6 +80,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         </template>
         <Reviews v-else-if="section === 'reviews'" :key="kind" :initial="kind" :zone="zone" />
         <Logs v-else-if="section === 'logs'" :key="logPlan" :plan="logPlan" :zone="zone" />
+        <MissingPolicy v-else-if="section === 'missingPolicy' && user.role === 'SUPER_ADMIN'" />
         <Retention v-else-if="section === 'retention' && user.role === 'SUPER_ADMIN'" @zone="zone = supportedZone($event)" />
         <Exams v-else-if="section === 'exams'" />
         <Dictionary v-else-if="section === 'geography' || section === 'catalog'" :key="section" :geography="section === 'geography'" />
