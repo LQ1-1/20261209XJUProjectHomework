@@ -1,5 +1,6 @@
 package com.examtracker.collector.staging;
 
+import java.util.List;
 import com.examtracker.collector.CollectionProcessor;
 import com.examtracker.datasource.SourceData.*;
 import com.examtracker.parser.ScheduleParser;
@@ -16,8 +17,8 @@ class StagingProcessor implements CollectionProcessor {
     public void recover() { writer.recover(); }
 
     @Override
-    public Outcome process(long taskId, Permit permit, byte[] body, Checkpoint checkpoint) {
-        var batch = parser.parse(permit.countryId(), permit.typeId(), permit.settings(), body);
+    public Outcome process(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint) {
+        var batch = parser.parsePages(permit.countryId(), permit.typeId(), permit.settings(), pages);
         if (permit.purpose() == Purpose.ONLINE_TEST) {
             if (!batch.rows().isEmpty() && batch.validCount() == 0) return Outcome.FAILED;
         } else {

@@ -1,6 +1,7 @@
 package com.examtracker.datasource;
 
 import com.examtracker.datasource.adapter.ExamLabel;
+import com.examtracker.datasource.adapter.SingaporeAdapter;
 import jakarta.validation.Validator;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.HttpStatus;
@@ -68,8 +69,11 @@ class SourceTemplates {
         }
         validate(settings);
         if (!matchesExam(settings, directory)) throw invalid();
+        if (settings.rules().containsKey("adapter")
+                && (input.templateId() == null || !settings.equals(find(input.templateId()).defaults())))
+            throw invalid();
         // Keep the request URL verbatim, including parameter order. B06 owns request deduplication.
-        String target = digest(List.of(scopeId, settings.requestUrl(), settings.countryFilter()));
+        String target = digest(PagePolicy.from(settings).target(scopeId, settings));
         String hash = digest(List.of(target, settings));
         Long permission = previous != null && target.equals(previous.targetHash()) ? previous.permissionId() : null;
         TestResult test = previous != null && hash.equals(previous.hash()) ? previous.onlineTest() : null;
@@ -96,8 +100,20 @@ class SourceTemplates {
                 custom.timezone() == null ? base.timezone() : custom.timezone());
     }
 
+    boolean currentTarget(long scopeId, Snapshot snapshot) {
+        try {
+            var settings = snapshot.settings();
+            return digest(PagePolicy.from(settings).target(scopeId,settings)).equals(snapshot.targetHash());
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
     static boolean matchesExam(Settings settings, SourceMapper.Directory directory) {
         try {
+            if (settings.rules().containsKey("adapter"))
+                return SingaporeAdapter.valueOf(settings.rules().get("adapter"))
+                        .supports(settings,directory.brand(),directory.examType());
             return ExamLabel.Mode.valueOf(settings.rules().getOrDefault("examLabelMode", "EXACT"))
                     .supports(directory.brand(), directory.examType());
         } catch (IllegalArgumentException unknown) {
@@ -124,6 +140,17 @@ class SourceTemplates {
         checkUrl(s.requestUrl());
         if (s.timezone() != null && !ZoneId.getAvailableZoneIds().contains(s.timezone())) throw invalid();
         try {
+            var rules = s.rules();
+            if (rules.containsKey("adapter")) {
+                SingaporeAdapter.valueOf(rules.get("adapter"));
+                if (s.format() != Format.ADAPTER || PagePolicy.from(s).enabled()) throw invalid();
+            } else if (s.format() == Format.ADAPTER) {
+                if (!rules.keySet().containsAll(Set.of("adapterFormat","groups","rows","country","examName","date"))
+                        || !Set.of("HTML","JSON").contains(rules.get("adapterFormat"))
+                        || rules.get("date").startsWith("group:")) throw invalid();
+            } else if (rules.containsKey("groups") || rules.containsKey("adapterFormat")) throw invalid();
+            if (PagePolicy.from(s).enabled() && (!rules.keySet().containsAll(Set.of("rows","country","examName","date"))
+                    || !rules.containsKey("total") && !rules.containsKey("complete"))) throw invalid();
             DateTimeFormatter.ofPattern(s.datePattern(), Locale.ROOT);
         } catch (IllegalArgumentException badPattern) {
             throw invalid();

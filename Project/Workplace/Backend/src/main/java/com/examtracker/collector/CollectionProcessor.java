@@ -1,5 +1,6 @@
 package com.examtracker.collector;
 
+import java.util.List;
 import com.examtracker.datasource.SourceData.Outcome;
 import com.examtracker.datasource.SourceData.Permit;
 
@@ -17,5 +18,5 @@ public interface CollectionProcessor {
     // Local restart reconciliation only. Never refetch a response.
     default void recover() {}
 
-    Outcome process(long taskId, Permit permit, byte[] body, Checkpoint checkpoint);
+    Outcome process(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint);
 }

@@ -238,7 +238,8 @@ public class SourceService {
         if (mapper.lockVersion(plan.getId()) != plan.getVersion() || !scope.enabled() || config == null)
             throw conflict();
         var directory = directory(scope);
-        if (!directory.active() || !SourceTemplates.matchesExam(config.settings(), directory)) throw conflict();
+        if (!directory.active() || !SourceTemplates.matchesExam(config.settings(), directory)
+                || !templates.currentTarget(scope.id(), config)) throw conflict();
         var grant = permission(plan, config);
         if (grant == null || !grant.allows(now()) || !grant.targetHash().equals(config.targetHash())
                 || scope.intervalDays() < grant.minimumDays()) throw conflict();

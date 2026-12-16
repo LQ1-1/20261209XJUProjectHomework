@@ -1,0 +1,19 @@
+# Candidate only. Requires explicit machine-readable years and all advertised sessions.
+id: ielts.sg.idp
+version: 1
+countries: [SG]
+examTypes: [IELTS Academic, IELTS General Training]
+defaults:
+  requestUrl: https://ielts.idp.com/singapore/test-dates/singapore
+  countryFilter: SG
+  format: ADAPTER
+  datePattern: uuuu-MM-dd
+  rules:
+    adapter: IELTS_IDP_SG
+    rows: items
+    total: count
+    country: country
+    examName: name
+    city: city
+    center: center
+    date: date

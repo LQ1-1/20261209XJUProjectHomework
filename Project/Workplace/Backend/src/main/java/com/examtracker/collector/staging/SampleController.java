@@ -1,6 +1,7 @@
 package com.examtracker.collector.staging;
 
 import com.examtracker.collector.SampleCache;
+import com.examtracker.datasource.PagePolicy;
 import com.examtracker.datasource.SourceData.Detail;
 import com.examtracker.datasource.SourceService;
 import com.examtracker.parser.ParsedBatch;
@@ -12,6 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.springframework.http.HttpStatus.*;
@@ -28,29 +31,44 @@ class SampleController {
                    Instant expiresAt) {}
 
     @PostMapping(consumes = {"text/plain","application/octet-stream","text/html","application/json"})
-    Preview inspect(@PathVariable long id, @RequestParam long version, HttpServletRequest request) throws IOException {
+    Preview inspect(@PathVariable long id, @RequestParam long version,
+                    @RequestParam(required=false) List<Integer> pageSizes, HttpServletRequest request) throws IOException {
         var plan = draft(id, version);
         int limit = 2 * 1024 * 1024;
         if (request.getContentLengthLong() > limit) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
         var bytes = request.getInputStream().readNBytes(limit + 1);
         if (bytes.length > limit) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
-        return preview(plan, bytes, cache.manual(id, plan.draft().targetHash(), bytes));
+        // Raw bytes stay in memory, including multi-page samples. No multipart temporary files.
+        List<byte[]> pages = new ArrayList<>();
+        if (pageSizes == null) pages.add(bytes);
+        else {
+            if (pageSizes.isEmpty() || pageSizes.size() > PagePolicy.from(plan.draft().settings()).maximum())
+                throw new ResponseStatusException(BAD_REQUEST);
+            int offset = 0;
+            for (Integer size : pageSizes) {
+                if (size == null || size <= 0 || size > bytes.length-offset) throw new ResponseStatusException(BAD_REQUEST);
+                pages.add(Arrays.copyOfRange(bytes,offset,offset+size));
+                offset += size;
+            }
+            if (offset != bytes.length) throw new ResponseStatusException(BAD_REQUEST);
+        }
+        return preview(plan, pages, cache.manual(id, plan.draft().targetHash(), pages));
     }
 
     @PostMapping("/online-preview")
     Preview online(@PathVariable long id, @RequestParam long version) {
         var plan = draft(id, version);
-        byte[] bytes = cache.preview(sources.onlineTest(id, version));
-        if (bytes == null) throw new ResponseStatusException(NOT_FOUND);
-        return preview(plan, bytes, null);
+        var pages = cache.preview(sources.onlineTest(id, version));
+        if (pages == null) throw new ResponseStatusException(NOT_FOUND);
+        return preview(plan, pages, null);
     }
 
     @PostMapping("/reparse")
     Preview reparse(@PathVariable long id, @RequestParam long version) {
         var plan = draft(id, version);
-        byte[] bytes = cache.manual(id, plan.draft().targetHash());
-        if (bytes == null) throw new ResponseStatusException(NOT_FOUND);
-        return preview(plan, bytes, null);
+        var pages = cache.manual(id, plan.draft().targetHash());
+        if (pages == null) throw new ResponseStatusException(NOT_FOUND);
+        return preview(plan, pages, null);
     }
 
     @DeleteMapping
@@ -63,8 +81,8 @@ class SampleController {
         return plan;
     }
 
-    private Preview preview(Detail plan, byte[] bytes, Instant expiresAt) {
-        var result = parser.parse(plan.scope().countryId(),plan.scope().typeId(),plan.draft().settings(),bytes);
+    private Preview preview(Detail plan, List<byte[]> pages, Instant expiresAt) {
+        var result = parser.parsePages(plan.scope().countryId(),plan.scope().typeId(),plan.draft().settings(),pages);
         return new Preview(result.complete(), result.failure(), result.rows().size(), result.validCount(),
                 result.rows().stream().limit(50).toList(), expiresAt);
     }

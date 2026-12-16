@@ -61,6 +61,24 @@ class ScheduleParserTest extends SessionFixture {
     void addAlias() { geo.addAlias(city,"Berlin alias",actor); }
 
     @Test
+    void groupedHtmlKeepsDatesUnderTheirOwnHeadingAndRejectsNestedGroups() {
+        var settings = new Settings(source,"DE",Format.ADAPTER,Map.of(
+                "adapterFormat","HTML","groups","section","rows","time","country","group:::attr(data-country)",
+                "examName","group:h3","date","::attr(datetime)","city","group:.city","total","#count"),"uuuu-MM-dd",null);
+        var input = """
+                <span id=count>3</span>
+                <section data-country=DE><h3>IELTS Academic</h3><b class=city>Berlin alias</b>
+                  <time datetime=2028-05-21></time><time datetime=2028-05-22></time></section>
+                <section data-country=DE><h3>IELTS General Training</h3><time datetime=2028-05-23></time></section>
+                """;
+        var batch = parser.parse(country,type,settings,input.getBytes(UTF_8));
+        assertThat(batch.validCount()).isEqualTo(2);
+        assertThat(batch.rows()).allSatisfy(row -> assertThat(row.cityId()).isEqualTo(city));
+        var nested = input.replace("</section>","") + "</section></section>";
+        assertThat(parser.parse(country,type,settings,nested.getBytes(UTF_8)).complete()).isFalse();
+    }
+
+    @Test
     void onlyMappedTargetFieldsAndAllRegistrationWindowsArePreserved() {
         var batch = parser.parse(country,type,html,PAGE.getBytes(UTF_8));
         assertThat(batch.failure()).isNull();

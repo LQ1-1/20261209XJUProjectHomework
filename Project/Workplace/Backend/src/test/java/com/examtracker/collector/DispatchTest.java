@@ -251,7 +251,7 @@ class DispatchTest extends DispatchFixture {
         service.request(draft.id(),draft.version(),Purpose.ONLINE_TEST,actor);
         worker.runOne(processor);
         clock.time = START.plusSeconds(1800);
-        samples.manual(draft.id(),draft.draft().hash(),http.response.body());
+        samples.manual(draft.id(),draft.draft().hash(),java.util.List.of(http.response.body()));
         enable(draft);
         assertThat(worker.runOne(processor)).isFalse();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM collection_batch",Integer.class)).isZero();
@@ -309,8 +309,8 @@ class DispatchTest extends DispatchFixture {
         worker.runOne(processor);
         var result = sources.get(draft.id());
         var permit = sources.onlineTest(result.id(),result.version());
-        assertThat(samples.preview(permit)).containsExactly(http.response.body());
-        assertThat(samples.preview(permit)).isNotSameAs(http.response.body());
+        assertThat(samples.preview(permit).getFirst()).containsExactly(http.response.body());
+        assertThat(samples.preview(permit).getFirst()).isNotSameAs(http.response.body());
         sources.revoke(result.id(),result.version(),actor);
         assertThat(samples.preview(permit)).isNull();
         assertThatThrownBy(() -> sources.onlineTest(result.id(),result.version())).isInstanceOf(ResponseStatusException.class);

@@ -1,5 +1,6 @@
 package com.examtracker.collector;
 
+import com.examtracker.review.MissingPolicy;
 import com.examtracker.review.ReviewService;
 import com.examtracker.security.AdminPrincipal;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "EXAMTRACKER_TEST_DB", matches = "true")
 class ReviewFlowTest extends DispatchFixture {
     @Autowired ReviewService reviews;
+    @Autowired MissingPolicy policies;
     @Autowired SessionService sessions;
     @Autowired WebApplicationContext context;
 
@@ -172,6 +174,24 @@ class ReviewFlowTest extends DispatchFixture {
         }
         assertThat(visible()).isEqualTo(2);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM exam_change_history",Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void sourceThresholdFreezesNextBatchAndResetRestoresDefault() {
+        var plan = liveJson();
+        collect(page(1,10));
+        decide(only(Kind.FIRST_BATCH),Action.APPROVE);
+        var current = policies.get(plan.id());
+        policies.save(plan.id(),new MissingPolicy.Change(current.version(),new MissingPolicy.Values(10,1,100)),actor);
+        collect(page(2,10));
+        var alert = only(Kind.BULK_MISSING);
+        assertThat(reviews.preview(alert.id()).missingSessionIds()).hasSize(1);
+        assertThat(visible()).isEqualTo(10);
+        decide(alert,Action.REJECT);
+        policies.save(plan.id(),new MissingPolicy.Change(policies.get(plan.id()).version(),null),actor);
+        collect(page(2,10));
+        assertThat(pending(Kind.BULK_MISSING)).isEmpty();
+        assertThat(sql.queryForObject("SELECT SUM(missing_count) FROM exam_session_source",Integer.class)).isOne();
     }
 
     @Test

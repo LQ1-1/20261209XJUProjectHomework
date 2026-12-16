@@ -22,7 +22,7 @@ public class SampleCache {
     private final Map<Long,Sample> online = new LinkedHashMap<>();
     private final Map<Long,Sample> manual = new LinkedHashMap<>();
 
-    private record Sample(String hash, long permission, long scopeVersion, Instant expires, byte[] bytes) {}
+    private record Sample(String hash, long permission, long scopeVersion, Instant expires, List<byte[]> pages) {}
 
     @Scheduled(fixedDelay = 60000)
     public synchronized void expire() {
@@ -31,28 +31,28 @@ public class SampleCache {
         manual.values().removeIf(sample -> !now.isBefore(sample.expires()));
     }
 
-    private Instant put(Map<Long,Sample> target, long id, String hash, long permission, long scopeVersion, byte[] bytes) {
+    private Instant put(Map<Long,Sample> target, long id, String hash, long permission, long scopeVersion, List<byte[]> pages) {
         expire();
         target.remove(id);
         if (target.size() >= CAPACITY) target.remove(target.keySet().iterator().next());
         Instant until = clock.instant().plus(TTL);
-        target.put(id, new Sample(hash, permission, scopeVersion, until, bytes.clone()));
+        target.put(id, new Sample(hash, permission, scopeVersion, until, copy(pages)));
         return until;
     }
 
-    public synchronized Instant manual(long id, String hash, byte[] bytes) {
-        return put(manual, id, hash, 0, 0, bytes);
+    public synchronized Instant manual(long id, String hash, List<byte[]> pages) {
+        return put(manual, id, hash, 0, 0, pages);
     }
 
-    public synchronized byte[] manual(long id, String hash) {
+    public synchronized List<byte[]> manual(long id, String hash) {
         expire();
         var sample = manual.get(id);
-        return sample != null && sample.hash().equals(hash) ? sample.bytes().clone() : null;
+        return sample != null && sample.hash().equals(hash) ? copy(sample.pages()) : null;
     }
 
-    synchronized void verified(Permit permit, byte[] bytes) {
+    synchronized void verified(Permit permit, List<byte[]> pages) {
         if (permit.purpose() != Purpose.ONLINE_TEST) throw new IllegalArgumentException();
-        put(online, permit.planId(), permit.hash(), permit.permissionId(), permit.scopeVersion(), bytes);
+        put(online, permit.planId(), permit.hash(), permit.permissionId(), permit.scopeVersion(), pages);
     }
 
     synchronized List<Long> available() {
@@ -68,14 +68,18 @@ public class SampleCache {
         return sample;
     }
 
-    public synchronized byte[] preview(Permit permit) {
-        var sample = matching(permit);
-        return permit.purpose() == Purpose.ONLINE_TEST && sample != null ? sample.bytes().clone() : null;
+    private static List<byte[]> copy(List<byte[]> pages) {
+        return pages.stream().map(byte[]::clone).toList();
     }
 
-    synchronized byte[] take(Permit permit) {
+    public synchronized List<byte[]> preview(Permit permit) {
+        var sample = matching(permit);
+        return permit.purpose() == Purpose.ONLINE_TEST && sample != null ? copy(sample.pages()) : null;
+    }
+
+    synchronized List<byte[]> take(Permit permit) {
         if (permit.purpose() != Purpose.COLLECTION || matching(permit) == null) return null;
-        return online.remove(permit.planId()).bytes();
+        return online.remove(permit.planId()).pages();
     }
 
     public synchronized void clear(long id) {

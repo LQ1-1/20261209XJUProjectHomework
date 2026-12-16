@@ -1,6 +1,8 @@
 package com.examtracker.parser;
 
 import com.examtracker.datasource.SourceData.Format;
+import com.examtracker.datasource.SourceData.Settings;
+import com.examtracker.datasource.adapter.SingaporeAdapter;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import tools.jackson.databind.DeserializationFeature;
@@ -23,6 +25,18 @@ interface SourceDocument {
     boolean marker(String path);
     boolean blocked();
 
+    static SourceDocument read(Settings settings, byte[] input) throws CharacterCodingException {
+        String adapter = settings.rules().get("adapter");
+        if (adapter != null) {
+            var doc = (Html) read(Format.HTML,input);
+            if (doc.blocked()) return doc;
+            return new Json(SingaporeAdapter.valueOf(adapter).extract(doc.element()));
+        }
+        var format = settings.format() == Format.ADAPTER
+                ? Format.valueOf(settings.rules().getOrDefault("adapterFormat", "INVALID")) : settings.format();
+        return read(format, input);
+    }
+
     static SourceDocument read(Format format, byte[] input) throws CharacterCodingException {
         if (input.length == 0 || input.length > MAX_BYTES) throw new IllegalArgumentException();
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input)).toString();
@@ -30,7 +44,7 @@ interface SourceDocument {
         return switch (format) {
             case HTML -> new Html(Jsoup.parse(text));
             case JSON -> new Json(Json.MAPPER.readTree(text));
-            case ADAPTER -> throw new IllegalArgumentException();
+            case ADAPTER -> throw new IllegalArgumentException("Adapter requires HTML or JSON input settings");
         };
     }
 

@@ -86,6 +86,39 @@ class SourceConfigurationTest extends SessionFixture {
     }
 
     @Test
+    void missingPolicyIsRestrictedVersionedAndCanReturnToInheritance() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var owner = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                .user(new com.examtracker.security.AdminPrincipal(accounts.superAdmin()));
+        var editor = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                .user("editor").roles("ADMIN");
+        String path = "/api/v1/admin/settings/missing";
+        String specific = path+"/sources/"+plan.id();
+        String edit = """
+                {"version":0,"values":{"percent":50,"minimum":8,"absolute":80}}
+                """;
+        mvc.perform(get(path).with(editor)).andExpect(status().isForbidden());
+        mvc.perform(put(specific).with(editor).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(owner).with(csrf()).contentType("application/json").content(edit.replace("50","101")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(path).with(owner).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put(path).with(owner).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isConflict());
+        mvc.perform(get(specific).with(owner)).andExpect(jsonPath("$.effective.minimum").value(8));
+        mvc.perform(put(specific).with(owner).with(csrf()).contentType("application/json").content(edit.replace("50","25")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.effective.percent").value(25));
+        mvc.perform(put(specific).with(owner).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isConflict());
+        mvc.perform(put(specific).with(owner).with(csrf()).contentType("application/json")
+                .content("{\"version\":1}")).andExpect(status().isBadRequest());
+        mvc.perform(put(specific).with(owner).with(csrf()).contentType("application/json")
+                .content("{\"version\":1,\"values\":null}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.effective.percent").value(50)).andExpect(jsonPath("$.values").isEmpty());
+    }
+
+    @Test
     void labelRulesAreCheckedBeforeAccessAndChangesRequireOnlineTesting() {
         publish(Outcome.RECORDS);
         for (String mode : List.of("GOETHE", "UNKNOWN")) {
