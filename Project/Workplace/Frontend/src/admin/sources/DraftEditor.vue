@@ -30,17 +30,57 @@ const labelMode = computed({
     else settings.value.rules.examLabelMode = mode
   },
 })
-const optionalKeys = computed(() => [...new Set([...ruleKeys, ...Object.keys(settings.value.rules)])].filter(k => k !== 'examLabelMode' && !requiredRules.includes(k)))
+const pageFields = ['pageParam', 'maxPages', 'pageNumber', 'pageCount']
+const reserved = ['examLabelMode', 'adapter', 'adapterFormat', 'groups', ...pageFields]
+const paged = ref(pageFields.some(key => settings.value.rules[key]))
+function changePages() {
+  const rules = settings.value.rules
+  if (paged.value) {
+    rules.pageParam = 'page'
+    rules.maxPages = '5'
+  } else {
+    for (const key of pageFields) delete rules[key]
+  }
+}
+function formatChanged() {
+  const s = settings.value
+  if (s.format === 'ADAPTER') s.rules.adapterFormat = 'HTML'
+  else {
+    delete s.rules.adapterFormat
+    delete s.rules.groups
+  }
+}
+const optionalKeys = computed(() => [...new Set([...ruleKeys, ...Object.keys(settings.value.rules)])].filter(k => !reserved.includes(k) && !requiredRules.includes(k)))
 const optional = ref(optionalKeys.value.some(k => settings.value.rules[k]))
 function apply(merge: boolean) {
-  if (!template.value) return
+  if (!template.value) {
+    if (settings.value.rules.adapter) {
+      settings.value = { ...settings.value, requestUrl: '', format: 'HTML', rules: {}, datePattern: 'uuuu-MM-dd' }
+      paged.value = false
+    }
+    return
+  }
   settings.value = mergeSettings(template.value.defaults, merge ? original?.input.custom : null)
   settings.value.countryFilter = props.country
+  paged.value = pageFields.some(key => settings.value.rules[key])
   optional.value = true
+}
+function validPages(s: Settings) {
+  const { pageParam, maxPages, total, complete } = s.rules
+  if (!pageFields.every(key => s.rules[key]) || (!total && !complete) ||
+      !pageParam || !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(pageParam) || !/^(?:[2-9]|10)$/.test(maxPages ?? '')) return false
+  const query = new URL(s.requestUrl).search.slice(1)
+  const parts = query.split('&')
+  return !query.includes(';') && s.requestUrl.length < 1024 && parts.pop() === pageParam + '=1' &&
+    parts.every(pair => {
+      const key = pair.split('=')[0] ?? ''
+      return /^[A-Za-z0-9_.-]+$/.test(key) && key.toLowerCase() !== pageParam.toLowerCase()
+    })
 }
 function submit() {
   const s = settings.value
   if (!validUrl(sourceUrl.value) || !validUrl(s.requestUrl)) { error.value = 'sourceUrl'; return }
+  if (paged.value && !validPages(s)) { error.value = 'pageRules'; return }
   if (!Object.values(s.rules).some(Boolean)) { error.value = 'needRule'; return }
   if (template.value && (Object.keys(template.value.defaults.rules).some(k => !s.rules[k]) ||
     (template.value.defaults.timezone && !s.timezone))) { error.value = 'inheritDefault'; return }
@@ -71,20 +111,34 @@ function submit() {
       <button type="button" @click="apply(false)">{{ t('src.defaults') }}</button>
       <button v-if="original?.input.templateId === template.id" type="button" @click="apply(true)">{{ t('src.merge') }}</button>
     </div>
+    <section v-if="settings.rules.adapter" class="snapshot">
+      <strong>{{ t('src.' + settings.rules.adapter) }}</strong>
+      <p>{{ settings.requestUrl }}</p>
+      <p>{{ t('src.sgHint') }}</p>
+      <p>{{ t('src.' + settings.rules.adapter + 'Hint') }}</p>
+    </section>
+    <template v-else>
     <label>{{ t('src.requestUrl') }}<input type="url" v-model.trim="settings.requestUrl" required maxlength="1024"></label>
     <div class="fields">
       <label>{{ t('src.country') }}<input :value="settings.countryFilter" disabled></label>
       <label>{{ t('src.format') }}
-        <select required v-model="settings.format">
+        <select required v-model="settings.format" @change="formatChanged">
           <option value="HTML">HTML</option><option value="JSON">JSON</option>
-          <option v-if="settings.format === 'ADAPTER'" disabled>ADAPTER</option>
+          <option value="ADAPTER">{{ t('src.grouped') }}</option>
         </select>
       </label>
       <label>{{ t('src.pattern') }}<input v-model.trim="settings.datePattern" required maxlength="100"></label>
       <label>{{ t('src.zone') }}<input v-model.trim="settings.timezone" list="zones" maxlength="64"></label>
     </div>
     <h2>{{ t('src.rules') }}</h2>
-    <p>{{ t(settings.format === 'HTML' ? 'src.html' : 'src.json') }} {{ t('src.ruleHint') }}</p>
+    <div v-if="settings.format === 'ADAPTER'" class="fields">
+      <label>{{ t('src.groupFormat') }}
+        <select v-model="settings.rules.adapterFormat" required><option>HTML</option><option>JSON</option></select>
+      </label>
+      <label>groups<input v-model.trim="settings.rules.groups" required maxlength="1024"></label>
+      <p>{{ t('src.groupHint') }}</p>
+    </div>
+    <p>{{ t((settings.rules.adapterFormat || settings.format) === 'HTML' ? 'src.html' : 'src.json') }} {{ t('src.ruleHint') }}</p>
     <div class="fields">
       <label v-for="key in requiredRules" :key="key">{{ key }}
         <input v-model.trim="settings.rules[key]" maxlength="1024">
@@ -99,7 +153,16 @@ function submit() {
         </option>
       </select>
     </label>
-    <details :open="optional">
+    <label><input type="checkbox" v-model="paged" @change="changePages">{{ t('src.pages') }}</label>
+    <template v-if="paged">
+      <p>{{ t('src.pageHint') }}</p>
+      <div class="fields">
+        <label v-for="key in pageFields" :key="key">{{ t('src.' + key) }}
+          <input v-model.trim="settings.rules[key]" required maxlength="1024">
+        </label>
+      </div>
+    </template>
+    <details :open="optional || paged">
       <summary>{{ t('src.moreRules') }}</summary>
       <div class="fields">
         <label v-for="key in optionalKeys" :key="key">{{ key }}
@@ -107,6 +170,7 @@ function submit() {
         </label>
       </div>
     </details>
+    </template>
     <label>{{ t('src.notes') }}<input v-model.trim="remarks" maxlength="1000"></label>
     <details v-if="template">
       <summary>{{ t('src.overrides') }}</summary>

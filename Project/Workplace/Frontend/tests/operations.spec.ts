@@ -9,6 +9,7 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
   const queries: URL[] = []
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  let thresholds = { percent: 30, minimum: 5, absolute: 100 }
   const reads: Record<string, unknown> = {
     'auth/me': { id: 1, username: 'editor', role: owner ? 'SUPER_ADMIN' : 'ADMIN', enabled: true, version: 1, mustChangePassword: false },
     'auth/csrf': { headerName: 'X-Test', token: 'signed' },
@@ -26,6 +27,8 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
     'admin/dashboard/PLANS': { total: 1, items: [{ id: 9, label: 'Paused schedule', state: 'PAUSED' }] },
     'admin/logs': { total: 21, items: [{ id: 9, category: 'COLLECTION', action: 'COLLECTION', status: 'FAILED',
       createdAt: now, httpStatus: 429, targetId: 9, reason: 'BACKOFF' }] },
+    'admin/settings/missing': { planId: null, version: 2, values: thresholds, effective: thresholds },
+    'admin/settings/missing/sources/9': { planId: 9, version: 8, values: null, effective: thresholds },
     'admin/settings/retention': policy, 'admin/settings/retention/sources/9': { planId: 9, version: 8, days: 35 },
   }
   await page.route('**/api/v1/**', route => {
@@ -40,6 +43,15 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
     writes.push({ path, token: req.headers()['x-test'], body })
     if (path === 'admin/reviews/33/decision') return kind === 'FIRST_BATCH'
       ? route.fulfill({ status: 409 }) : route.fulfill({ json: { ...data.task, status: 'COMPLETED' } })
+    if (path.startsWith('admin/settings/missing')) {
+      const planId = path.endsWith('/9') ? 9 : null
+      if (!planId) {
+        thresholds = body.values
+        reads['admin/settings/missing/sources/9'] = { planId: 9, version: 8, values: null, effective: thresholds }
+      }
+      reads[path] = { planId, version: body.version + 1, values: body.values, effective: body.values ?? thresholds }
+      return route.fulfill({ json: reads[path] })
+    }
     if (path === 'admin/settings/retention/cleanup') return route.fulfill({ json: { stagingRows: 2, tasks: 1 } })
     return route.fulfill({ json: { ...body, planId: 9, version: body.version + 1 } })
   })
@@ -50,6 +62,7 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
 test('dashboard opens filtered review, requires a zone and preserves input on 409', async ({ page }, info) => {
   const { writes, queries, errors } = await setup(page)
   await button(page, '仪表盘').click()
+  await expect(button(page, '缺失保护')).toHaveCount(0)
   await expect(button(page, '保留策略')).toHaveCount(0)
   await expect(page.locator('.metrics')).toContainText('157')
   await expect(page.getByText(/07:07 Europe\/Berlin/)).toBeVisible()
@@ -207,4 +220,36 @@ test('an unresolved city cannot be published as a new national session', async (
   await button(page, '提交修正').click()
   await expect(dialog.getByRole('alert')).toContainText('未知城市')
   expect(writes).toHaveLength(0)
+})
+
+test('owner edits missing thresholds, restores inheritance and keeps conflicting input', async ({ page }) => {
+  const { writes, errors } = await setup(page, 'MISSING', true)
+  await button(page, '缺失保护').click()
+  await button(page, '修改全局阈值').click()
+  const dialog = page.getByRole('dialog')
+  const percent = dialog.getByLabel('缺失比例（%）')
+  await percent.fill('25')
+  await button(page, '保存').click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByLabel('来源计划 ID').fill('9')
+  await button(page, '查询').click()
+  await button(page, '修改来源阈值').click()
+  await expect(percent).toHaveValue('25')
+  await percent.fill('15')
+  await button(page, '保存').click()
+  await button(page, '恢复全局阈值').click()
+  await button(page, '保存').click()
+  await expect(page.getByText('使用全局策略')).toBeVisible()
+  expect(writes).toEqual([
+    { path: 'admin/settings/missing', token: 'signed', body: { version: 2, values: { percent: 25, minimum: 5, absolute: 100 } } },
+    { path: 'admin/settings/missing/sources/9', token: 'signed', body: { version: 8, values: { percent: 15, minimum: 5, absolute: 100 } } },
+    { path: 'admin/settings/missing/sources/9', token: 'signed', body: { version: 9, values: null } },
+  ])
+  await page.route('**/admin/settings/missing', route => route.fulfill({ status: 409 }))
+  await button(page, '修改全局阈值').click()
+  await percent.fill('17')
+  await button(page, '保存').click()
+  await expect(dialog.getByRole('alert')).toContainText('记录已更新')
+  await expect(percent).toHaveValue('17')
+  expect(errors).toEqual([])
 })

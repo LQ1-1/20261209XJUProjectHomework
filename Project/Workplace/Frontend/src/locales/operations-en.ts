@@ -1,4 +1,8 @@
 export default {
+  globalLimits: 'Global thresholds', changeGlobal: 'Edit global thresholds', changeSource: 'Edit source thresholds',
+  overridden: 'Using source thresholds', useGlobal: 'Restore global thresholds', resetLimits: 'Remove this override and apply current global thresholds to future batches.',
+  percent: 'Missing share (%)', minimum: 'Minimum missing count', absolute: 'Absolute missing count',
+  missingHelp: 'A batch goes to review when both the share and minimum count are reached, or when the absolute count is reached. An empty batch always triggers review if records already exist.',
   countries: 'Active countries', brands: 'Active brands', sources: 'Enabled sources', exams: 'Active exams',
   plans: 'Source plans', pending: 'Pending reviews', recent: 'Recent collections', exceptions: 'Recent exceptions',
   plan: { UNAUTHORIZED: 'Permission required', PAUSED: 'Paused', PENDING: 'Pending', RUNNING: 'Running',

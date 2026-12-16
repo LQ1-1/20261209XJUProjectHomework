@@ -29,6 +29,10 @@ function submit() {
 <template>
   <Editor :title="t('src.review')" :busy="busy" :error="error" @close="emit('close')" @save="submit">
     <strong>{{ draft?.settings.requestUrl }} · {{ draft?.settings.countryFilter }}</strong>
+    <p v-if="draft?.settings.rules.pageParam">
+      {{ t('src.grantPages', { key: draft.settings.rules.pageParam, max: draft.settings.rules.maxPages }) }}
+    </p>
+    <p v-if="draft?.settings.rules.adapter">{{ t('src.sgHint') }}</p>
     <p>{{ t('src.grantHint') }}</p>
     <label v-for="key in rights" :key="key"><input type="checkbox" v-model="form[key]">{{ t('src.' + key) }}</label>
     <label>{{ t('src.evidence') }}<textarea required maxlength="2000" v-model.trim="form.evidence" rows="3"></textarea></label>

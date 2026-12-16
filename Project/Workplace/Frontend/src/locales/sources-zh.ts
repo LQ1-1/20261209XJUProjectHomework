@@ -1,6 +1,15 @@
 import type en from './sources-en'
 
 export default {
+  grouped: '分组解析（Java）', groupFormat: '分组原文格式',
+  groupHint: 'groups 定位分组，rows 定位组内的日期行。读取组标题等共享字段时，在路径前加 group:，例如 group:h3。考试日期必须来自当前行。',
+  pages: '启用按页码采集', pageParam: '页码参数名', maxPages: '最多页数（2–10）', pageNumber: '当前页码路径', pageCount: '总页数路径',
+  pageHint: '网址的最后一个参数须为页码且从 1 开始，如 &page=1。每页都须提供页码、总页数及本页 total 或 complete。整批上限 2 MiB。变更访问范围须重新审核。',
+  grantPages: '本次审核覆盖参数 {key} 从 1 到 {max} 的页面，请核实所有页面的使用权限。',
+  GOETHE_SG: '新加坡歌德学院 · 考试日程', IELTS_IDP_SG: 'IDP 新加坡 · IELTS 考试日程',
+  sgHint: '候选模板尚未通过真实在线验证。使用前请确认访问、提取、存储和公开展示权限。请先维护 Singapore 城市与对应考点。',
+  GOETHE_SGHint: '适用考点为 Goethe-Institut Singapore。仅处理标准证书的明确日期，报名开始时间保留未知。',
+  IELTS_IDP_SGHint: '适用考点为 IELTS on Computer - IDP Education - One Raffles Place。缺少年份或场次数不全时停止导入。',
   scope: '国家与考试组合', addScope: '新增组合', editScope: '编辑组合', days: '每 {n} 天',
   noScopes: '先选择国家和考试类型，再为组合添加来源。', interval: '采集周期（天）',
   scopeOn: '启用此组合', scopeHint: '停用会停止采集并隐藏该组合。重新启用可能恢复已有计划，更新核验后才能恢复展示。',
@@ -30,6 +39,7 @@ export default {
   evidence: '授权依据', restrictions: '适用限制', minimum: '最短访问间隔（天）', expires: '到期时间（UTC，选填）',
   restricted: '按当前周期和审核结果，不能进行在线测试。', permission: '授权记录', revoked: '已撤销',
   yes: '允许', no: '不允许', revoke: '撤销授权',
+  multiSample: '一次选择全部页面，最多 {n} 个文件，共计不超过 2 MiB。文件按名称中的数字排序，请核对下方顺序。',
   samples: '样本预览', sampleHint: '粘贴或上传不超过 2 MiB 的 UTF-8 HTML 或 JSON。样本仅在内存中保留最多 30 分钟。手动预览不能替代在线测试。',
   paste: '粘贴样本', file: '选择样本文件', parse: '预览样本', reparse: '重解析手动缓存',
   onlineCache: '预览在线缓存', clearCache: '清除两类缓存', needDraft: '请先保存草稿再预览。',

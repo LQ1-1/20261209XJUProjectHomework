@@ -1,5 +1,8 @@
 export default {
+  samplePages: 'Choose non-empty files within the page limit set in the draft.',
+  pageRules: 'End the URL with the page parameter set to 1. Supply page rules and total or complete.',
   unknownCity: 'Verify the unknown city and select it from the directory. Add it to the directory first if needed.',
+  missingPolicy: 'Missing sessions',
   dashboard: 'Dashboard', reviews: 'Review queue', logs: 'Audit logs', retention: 'Retention policy',
   retentionRange: 'Use 1–36500 whole days. Keep batch statistics at least as long as published and rejected rows.',
   needRule: 'Add at least one parsing rule to the draft.',
