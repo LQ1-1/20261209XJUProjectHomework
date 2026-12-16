@@ -155,3 +155,28 @@ export function differences(a: Settings | undefined, b: Settings | undefined) {
   }
   return rows.filter(row => (row.before || null) !== (row.after || null))
 }
+
+// These are manual lookup links only. Never use them to populate a request or a registration address.
+export function officialDirectory(brand?: string, exam?: string) {
+  if (brand === 'IELTS' && (exam === 'IELTS Academic' || exam === 'IELTS General Training'))
+    return { mode: 'IELTS', url: 'https://ielts.org/test-centres' } as const
+  if (brand === 'Goethe' && exam === 'Goethe-Zertifikat')
+    return { mode: 'GOETHE', url: 'https://www.goethe.de/en/spr/prf.html' } as const
+}
+export type Directory = NonNullable<ReturnType<typeof officialDirectory>>
+
+export interface Evidence {
+  planId: number
+  version: number
+  countryId: number
+  typeId: number
+  configHash: string
+  checkedAt: string
+  verification: Plan['verification']
+  access: { taskId: number; requestId: number; permissionId: number; httpStatus: number; finishedAt: string } | null
+  firstReview: {
+    taskId: number; batchId: number; status: string; result: string | null; resolvedBy: number | null
+    resolvedAt: string | null; validRows: number | null; issueRows: number | null
+  } | null
+  examples: { sessionId: number; examDate: string; total: number }[]
+}
