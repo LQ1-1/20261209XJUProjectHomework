@@ -1,0 +1,57 @@
+# AI Rezeption 后端运行和验收
+
+## 本地启动
+
+1. 按 [后端 README](README.md#b01-构建与验证) 准备 JDK 21、MySQL 和管理员初始化变量。先备份已有库。Spring Boot 启动时由 Flyway 应用 [V13](src/main/resources/db/migration/V13__center_exam_association.sql)，无需手工导表。不会生成模拟考试或关联。
+2. 在本机推理服务中加载已有的 Gemma 4 模型。模型文件由推理服务读取，Java 服务只访问 HTTP。运行时需支持 OpenAI 兼容的 Chat Completions、system/user 消息和 response_format=json_schema。运行时模型别名须和 REZEPTION_MODEL 一致。仅将端点指向受控的本地服务，关闭推理服务和反向代理的请求体、提示词及模型回复日志。不要把模型、密码或日志加入 Git。
+3. 在本目录执行以下命令。示例假定推理进程已把本地模型注册为 gemma-4，如不同请替换地址和别名。
+
+```sh
+export REZEPTION_ENDPOINT=http://127.0.0.1:8081/v1/chat/completions
+export REZEPTION_MODEL=gemma-4
+./mvnw spring-boot:run
+```
+
+默认并发上限 REZEPTION_CONCURRENCY=2，输入上限 REZEPTION_MAX_LENGTH=500，推理预算 REZEPTION_TIMEOUT_MS=8000，最长可配置为 9000 毫秒。temperature=0，max_tokens=256。先推理再开启只读事务，数据库查询事务预算 2 秒。客户端按 10 秒超时。取消 HTTP 请求后是否立即停止推理由运行时决定。
+
+开发时通过 Vite 同源代理访问 /ai-rezeption。生产使用 HTTPS。匿名客户端先 GET /api/v1/auth/csrf，保留会话 Cookie，按返回的 headerName 和 token 发送 POST /api/v1/public/ai-rezeption/turns。管理员维护路径和字段见[接口约定](../../doc/AI_REZEPTION_API.md)。未启动模型时普通筛选页仍可独立工作。
+
+## 联调样例
+
+首轮请求如下。
+
+```json
+{"message":"德国的 Goethe","uiLocale":"zh-CN","timeZone":"Asia/Shanghai","context":null}
+```
+
+以下是缩略响应，ID 仅作示意，省略空字段和部分选项。后续请求应完整回传收到的 context。query 里的 ID 均为单元素数组，未选维度为 null。用户点击选项时将完整 name 作为 message，地点选项中的编号用于区分同名地点。field 和 pending 使用 EXAM、TYPE、LEVEL、PLACE、CITY、CENTER、DATE。
+
+```json
+{
+  "kind":"CLARIFY","message":"请选择考试等级。","field":"LEVEL",
+  "options":[{"id":7,"name":"B1"}],
+  "context":{"query":{"typeIds":[3],"countryIds":[5],"scope":"CURRENT","sort":"EXAM_ASC","page":1,"size":10},"goal":"EXAMS","pending":"LEVEL"}
+}
+```
+
+随后回复 B1，若有当前场次则返回 EXAMS。items、total、page、size 与相同参数的公开查询一致，GET /api/v1/public/exams?typeIds=3&levelIds=7&countryIds=5&scope=CURRENT&sort=EXAM_ASC&page=1&size=10 可对照核验。没有匹配场次时检查其他日期的当前场次及有效关联。以下为 CENTERS 的单条 items 示例。
+
+```json
+{"centerId":8,"name":"Institut","cityId":3,"cityName":"柏林","countryId":5,"countryName":"德国","officialUrl":null,"sessionAvailability":"NO_CURRENT_SESSIONS","evidence":{"sessionId":null,"sourceUrl":"https://example.org/proof","verifiedAt":"2026-01-01T00:00:00Z"}}
+```
+
+只有当前场次证据时提供 sessionId。仅地理目录、取消、延期未定、单独归档都不能证明关联。未找到证据返回 EMPTY，建议由用户主动提交后执行。OUT_OF_SCOPE 保留已确认条件。RESET 返回空上下文。业务结果均为 HTTP 200，故障返回非 200 和排障编号，例如 HTTP 504 的响应如下。
+
+```json
+{"code":"AI_TIMEOUT","requestId":"ec8efabd-c649-4103-9df1-5d55324540dc"}
+```
+
+日志按 requestId 查询，记录结果类型或错误码及耗时。400 需检查时区、日期与上下文，403 刷新 CSRF，429 降低并发，502 核对结构化输出能力，503 区分 AI_UNAVAILABLE 与 QUERY_UNAVAILABLE。
+
+## 已执行验证和限制
+
+- 本地 JDK 21.0.6、MySQL 9.4.0 独立临时库，启用 EXAMTRACKER_TEST_DB=true 后执行 ./mvnw -o package。119 项通过，0 失败，0 跳过。仅在专用测试库复跑。部署库未运行迁移。
+- [对话接口测试](src/test/java/com/examtracker/TurnTest.java) 对比报名开始日期命中的完整公开卡片、数量及分页。[考点测试](src/test/java/com/examtracker/CenterProofTest.java) 覆盖日期范围、取消和启停。[模型 HTTP 测试](src/test/java/com/examtracker/rezeption/LocalIntentModelTest.java) 覆盖结构化响应、格式错误、繁忙、超时和离线。
+- 打包应用使用真实 HTTP 会话和本机模型桩，获取 CSRF 后返回 CLARIFY / LEVEL 和 6 个等级。控制台与应用日志均未出现本次输入标记。
+- [V12](src/main/resources/db/migration/V12__goethe_intake.sql) 限定公开范围为中国以外的 Goethe-Zertifikat。未扩展生产数据范围。上海雅思等场景需要单独的联调目录。
+- 尚无实际模型变体、量化和推理运行时信息。真实模型的准确率、冷启动、预热后 P95 和 3 秒达标比例待用[固定用例](../../doc/AI_REZEPTION_ACCEPTANCE.md)实测。不能用模型桩的耗时评估部署性能。

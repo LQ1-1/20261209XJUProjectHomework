@@ -318,3 +318,7 @@ B07 的 HTML 和 JSON 规则可增配 `rules.examLabelMode`，`examName` 仍指�
 - examples 复用公开查询默认条件，只计直接引用此生效来源的场次。按考试日期和 ID 给出前五项及总数，空数组表示零项。间接继承、手工引用和其他来源的场次不计入。checkedAt 是本地核对时间。验收时另外打开公开端核对来源与报名信息。
 
 [IELTS 流程测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java)和 [Goethe 流程测试](src/test/java/com/examtracker/collector/GoetheSourceTest.java)使用独立数据库、测试响应及可控时钟。真实验收仍依赖各地区获准的具体日程及首批实际记录。
+
+## AI Rezeption
+
+[模型配置、匿名对话接口示例、考点关联迁移及验证记录](AI_REZEPTION.md)
