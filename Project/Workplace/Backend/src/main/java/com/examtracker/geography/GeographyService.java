@@ -172,7 +172,7 @@ public class GeographyService {
         return view(writer.save(centers, row, input.version(), actor, "EXAM_CENTER"));
     }
 
-    private static void validateWebsite(String url) {
+    static void validateWebsite(String url) {
         try {
             URI uri = URI.create(url);
             if (uri.getScheme() == null || uri.getHost() == null || uri.getUserInfo() != null
