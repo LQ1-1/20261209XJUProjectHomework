@@ -8,6 +8,8 @@ import java.util.Set;
 /** Framework diagnostics may contain binding values, SQL parameters, URLs or response excerpts. */
 public final class SafeEventConverter extends ClassicConverter {
     private static final Set<String> MESSAGES = Set.of(
+            "rezeption id={} kind={} ms={}",
+            "rezeption id={} error={} ms={}",
             "{} source template updates await administrator review",
             "Collection dispatch interrupted. Pending tasks remain in MySQL.",
             "Collection executor full. Pending tasks remain in MySQL.",

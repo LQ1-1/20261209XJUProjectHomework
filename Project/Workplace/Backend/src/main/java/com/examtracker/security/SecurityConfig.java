@@ -35,6 +35,7 @@ public class SecurityConfig {
                         // Preserve the original status on servlet error dispatches. Direct /error requests remain denied.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/public/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/ai-rezeption/turns").permitAll()
                         .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/settings/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/**", "/api/v1/auth/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .anyRequest().denyAll())
