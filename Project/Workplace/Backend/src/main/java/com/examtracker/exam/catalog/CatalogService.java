@@ -41,6 +41,18 @@ public class CatalogService {
                        List<Long> levelIds, boolean enabled, long version) {}
     public record Catalog(List<Language> languages, List<Label> brands, List<Type> types, List<Label> levels) {}
 
+    private final com.examtracker.common.SupportedScope supported;
+
+    public Catalog active() {
+        var all = list(true);
+        var ids = supported.types();
+        var types = all.types().stream().filter(t -> ids.contains(t.id())).toList();
+        return new Catalog(
+                all.languages().stream().filter(l -> types.stream().anyMatch(t -> t.languageId() == l.id())).toList(),
+                all.brands().stream().filter(b -> types.stream().anyMatch(t -> t.brandId() == b.id())).toList(),
+                types, all.levels().stream().filter(l -> types.stream().anyMatch(t -> t.levelIds().contains(l.id()))).toList());
+    }
+
     public Catalog list(boolean activeOnly) {
         var languageList = languages.selectList(Wrappers.<ExamLanguage>lambdaQuery()
                 .eq(activeOnly, ExamLanguage::isEnabled, true).orderByAsc(ExamLanguage::getCode))

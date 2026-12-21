@@ -80,6 +80,11 @@ public final class SearchSql {
         return sql.toString();
     }
 
+    public static String centerEvidence(Map<String,Object> args) {
+        return "SELECT s.center_id, MIN(s.id) AS session_id" + rows((Search) args.get("q"), null, false)
+                + " AND s.center_id IS NOT NULL GROUP BY s.center_id";
+    }
+
     public static String count(Map<String,Object> args) {
         return "SELECT COUNT(*)" + rows((Search) args.get("q"), null, (boolean) args.get("admin"));
     }

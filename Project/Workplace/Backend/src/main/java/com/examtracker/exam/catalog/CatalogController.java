@@ -1,6 +1,5 @@
 package com.examtracker.exam.catalog;
 
-import com.examtracker.common.SupportedScope;
 import com.examtracker.exam.catalog.CatalogService.*;
 import com.examtracker.security.AdminPrincipal;
 import jakarta.validation.Valid;
@@ -13,18 +12,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
 class CatalogController {
-    private final SupportedScope supported;
     private final CatalogService service;
 
     @GetMapping({"/public/catalog", "/admin/catalog/supported"})
     Catalog active() {
-        var all = service.list(true);
-        var ids = supported.types();
-        var types = all.types().stream().filter(t -> ids.contains(t.id())).toList();
-        return new Catalog(
-                all.languages().stream().filter(l -> types.stream().anyMatch(t -> t.languageId() == l.id())).toList(),
-                all.brands().stream().filter(b -> types.stream().anyMatch(t -> t.brandId() == b.id())).toList(),
-                types, all.levels().stream().filter(l -> types.stream().anyMatch(t -> t.levelIds().contains(l.id()))).toList());
+        return service.active();
     }
 
     @GetMapping("/admin/catalog")

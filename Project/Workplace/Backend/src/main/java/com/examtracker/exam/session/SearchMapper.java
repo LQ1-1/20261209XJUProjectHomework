@@ -18,6 +18,28 @@ interface SearchMapper {
                         String address) {}
     record Citation(long sessionId, String url, Instant verifiedAt, Integer intervalDays, boolean pending) {}
 
+    record Proof(long centerId, long sessionId) {}
+    @SelectProvider(type = SearchSql.class, method = "centerEvidence")
+    List<Proof> evidence(@Param("q") Search q, @Param("now") Instant now);
+
+    record Site(long id, String name, long cityId, String officialUrl, String sourceUrl, Instant verifiedAt) {}
+    @Select("""
+        <script>
+        SELECT e.id,e.center_name,e.city_id,e.official_url,a.source_url,a.verified_at
+        FROM exam_center e JOIN city c ON c.id=e.city_id AND c.enabled
+        JOIN country n ON n.id=c.country_id AND n.enabled
+        JOIN supported_scope s ON s.country_id=n.id AND s.type_id=#{q.typeIds[0]}
+        LEFT JOIN center_exam_association a ON a.center_id=e.id AND a.enabled AND a.type_id=s.type_id
+          <choose><when test="q.levelIds != null">AND a.level_id=#{q.levelIds[0]}</when>
+          <otherwise>AND a.level_id IS NULL</otherwise></choose>
+        WHERE e.enabled AND n.id=#{q.countryIds[0]}
+        <if test="q.cityIds != null">AND c.id=#{q.cityIds[0]}</if>
+        <if test="q.centerIds != null">AND e.id=#{q.centerIds[0]}</if>
+        ORDER BY c.name_en,e.center_name,e.id
+        </script>
+        """)
+    List<Site> sites(@Param("q") Search q);
+
     @SelectProvider(type = SearchSql.class, method = "count")
     long count(@Param("q") Search q, @Param("now") Instant now, @Param("admin") boolean admin);
 
