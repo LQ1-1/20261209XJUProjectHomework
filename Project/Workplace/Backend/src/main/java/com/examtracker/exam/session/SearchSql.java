@@ -49,6 +49,7 @@ public final class SearchSql {
              JOIN exam_brand b ON b.id=t.brand_id JOIN exam_language l ON l.id=t.language_id
              JOIN country n ON n.id=s.country_id LEFT JOIN city c ON c.id=s.city_id
              LEFT JOIN exam_center e ON e.id=s.center_id LEFT JOIN exam_level g ON g.id=s.level_id
+             JOIN supported_scope a ON a.country_id=s.country_id AND a.type_id=s.type_id
              WHERE 1=1
             """ : PUBLIC_ROWS);
         if (q.scope() == HISTORY) sql.append(" AND s.archive_at <= #{now}");

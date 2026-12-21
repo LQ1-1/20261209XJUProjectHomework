@@ -29,7 +29,7 @@ class PublicGeographyController {
 
     @GetMapping("/countries")
     List<Location> countries(Locale locale) {
-        return geography.countries(true).stream().map(place -> Location.from(place, locale)).toList();
+        return geography.countries(true).stream().filter(c -> !"CN".equals(c.code())).map(place -> Location.from(place, locale)).toList();
     }
 
     @GetMapping("/cities")

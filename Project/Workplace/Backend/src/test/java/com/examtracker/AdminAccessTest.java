@@ -56,6 +56,20 @@ class AdminAccessTest {
     }
 
     @Test
+    void goetheLinksAndCatalog() throws Exception {
+        var session = login(mapper.superAdmin().getUsername(), System.getenv("SUPER_ADMIN_PASSWORD"));
+        String links = "/api/v1/admin/sources/links";
+        mvc.perform(get("/api/v1/admin/catalog/supported").session(session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.types.length()").value(1))
+                .andExpect(jsonPath("$.types[0].name").value("Goethe-Zertifikat"));
+        mvc.perform(post(links).session(session).with(csrf()).contentType("application/json")
+                .content("{\"url\":\"https://www.goethe.de/ins/sg/en/kur/prf/anm.html\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(false));
+        mvc.perform(get(links).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].state").value("DRAFT")).andExpect(jsonPath("$[0].planId").isNumber());
+    }
+
+    @Test
     void authenticationAndCsrfRequired() throws Exception {
         mvc.perform(get("/api/v1/auth/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());
         mvc.perform(post("/api/v1/auth/login")).andExpect(status().isForbidden());

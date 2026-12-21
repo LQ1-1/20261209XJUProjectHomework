@@ -6,7 +6,7 @@ import { useRead } from '../requests'
 
 const props = defineProps<{ detail: Detail }>()
 const { t, locale } = useI18n()
-const catalog = useRead<Catalog>(() => 'catalog')
+const catalog = useRead<Catalog>(() => 'catalog/supported')
 const countries = useRead<Place[]>(() => 'geography/countries')
 const cities = useRead<Place[]>(() => props.detail.data.cityId ? 'geography/cities?countryId=' + props.detail.data.countryId : undefined)
 const centers = useRead<Center[]>(() => props.detail.data.centerId ? 'geography/centers?cityId=' + props.detail.data.cityId : undefined)

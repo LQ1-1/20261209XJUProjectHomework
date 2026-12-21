@@ -58,7 +58,7 @@ public class GeographyService {
 
     // Resolve all selectable labels in one read transaction, including deep links without a parent filter.
     public Filters publicFilters() {
-        var regions = countries(true).stream()
+        var regions = countries(true).stream().filter(c -> !"CN".equals(c.code()))
                 .map(c -> new FilterCountry(c.id(), c.code(), c.names())).toList();
         if (regions.isEmpty()) return new Filters(regions, List.of(), List.of());
         var places = cities.selectList(Wrappers.<City>lambdaQuery().eq(City::isEnabled, true)
@@ -81,7 +81,7 @@ public class GeographyService {
 
     public List<Place> cities(long countryId, String name, boolean activeOnly) {
         var country = required(countries, countryId);
-        if (activeOnly && !country.isEnabled()) return List.of();
+        if (activeOnly && (!country.isEnabled() || "CN".equals(country.getCode()))) return List.of();
         String key = clean(name);
         var rows = key == null ? cities.selectList(Wrappers.<City>lambdaQuery()
                 .eq(City::getCountryId, countryId).orderByAsc(City::getNameEn)) : cities.match(countryId, key);
@@ -103,8 +103,10 @@ public class GeographyService {
 
     public List<Center> centers(long cityId, boolean activeOnly) {
         var city = required(cities, cityId);
-        if (activeOnly && (!city.isEnabled() || !required(countries, city.getCountryId()).isEnabled()))
-            return List.of();
+        if (activeOnly) {
+            var country = required(countries, city.getCountryId());
+            if (!city.isEnabled() || !country.isEnabled() || "CN".equals(country.getCode())) return List.of();
+        }
         return centers.selectList(Wrappers.<ExamCenter>lambdaQuery().eq(ExamCenter::getCityId, cityId)
                 .eq(activeOnly, ExamCenter::isEnabled, true).orderByAsc(ExamCenter::getCenterName))
                 .stream().map(this::view).toList();

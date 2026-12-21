@@ -32,6 +32,8 @@ abstract class SessionFixture {
                 "Europe/Berlin", true, null), actor).id();
         type = catalog.list(true).types().stream().filter(t -> t.name().equals("IELTS Academic"))
                 .findFirst().orElseThrow().id();
+        // Exercise the legacy IELTS fixture inside the test transaction only.
+        db.update("INSERT INTO supported_exam_type VALUES(?)", type);
     }
 
     Window slot(String key, LocalDate date, boolean inheritable) {

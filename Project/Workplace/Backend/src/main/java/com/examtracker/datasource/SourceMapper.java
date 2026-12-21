@@ -9,6 +9,43 @@ import static com.examtracker.datasource.SourceData.*;
 
 @Mapper
 interface SourceMapper extends BaseMapper<SourcePlan> {
+    record Pair(long countryId, long typeId, String country) {}
+
+    @Select("""
+        SELECT c.id, a.type_id, c.name_en FROM supported_scope a
+        JOIN country c ON c.id=a.country_id JOIN exam_type t ON t.id=a.type_id
+        JOIN exam_language l ON l.id=t.language_id JOIN exam_brand b ON b.id=t.brand_id
+        WHERE c.code=#{code} AND c.enabled AND t.enabled AND l.enabled AND b.enabled
+        """)
+    List<Pair> candidates(String code);
+
+    @Select("""
+        SELECT EXISTS(SELECT 1 FROM source_submission WHERE source_id=#{id})
+            OR EXISTS(SELECT 1 FROM source_plan p JOIN collection_scope c ON c.id=p.scope_id
+                      JOIN supported_scope a ON a.type_id=c.type_id AND a.country_id=c.country_id
+                      WHERE p.source_id=#{id})
+        """)
+    boolean known(long id);
+
+    @Insert("INSERT INTO source_submission(source_id,submitted_by) VALUES(#{source},#{actor})")
+    void submit(long source, long actor);
+
+    @Select("""
+        SELECT d.id,d.source_url,COALESCE(p.config_snapshot->>'$.input.name',p.draft_config->>'$.input.name'),
+               p.id AS plan_id,CASE WHEN p.id IS NULL THEN 'WAITING'
+                         WHEN p.config_snapshot IS NULL AND p.draft_config IS NULL THEN 'WAITING'
+                         WHEN p.config_snapshot IS NULL THEN 'DRAFT'
+                         WHEN p.enabled AND c.enabled THEN 'ACTIVE' ELSE 'PAUSED' END,
+               COALESCE(p.updated_at,q.submitted_at) AS changed
+        FROM data_source d LEFT JOIN source_submission q ON q.source_id=d.id
+        LEFT JOIN (source_plan p JOIN collection_scope c ON c.id=p.scope_id
+                   JOIN supported_scope a ON a.type_id=c.type_id AND a.country_id=c.country_id)
+               ON p.source_id=d.id
+        WHERE p.id IS NOT NULL OR q.source_id IS NOT NULL
+        ORDER BY changed DESC,d.id DESC,p.id
+        """)
+    List<SourceIntake.Item> links();
+
     record Directory(String country, String examType, String brand, boolean active) {}
 
     @Select("""
@@ -51,7 +88,7 @@ interface SourceMapper extends BaseMapper<SourcePlan> {
     int defaultDays();
 
     String SCOPES = "SELECT id,country_id,type_id,interval_days,enabled,recheck_after,version FROM collection_scope";
-    @Select(SCOPES + " ORDER BY id")
+    @Select(SCOPES + " WHERE (country_id,type_id) IN (SELECT country_id,type_id FROM supported_scope) ORDER BY id")
     List<Scope> scopes();
 
     @Select(SCOPES + " WHERE id=#{id}")
@@ -99,7 +136,8 @@ interface SourceMapper extends BaseMapper<SourcePlan> {
     @Select("""
         SELECT id,config_snapshot->>'$.input.templateId',
                CAST(config_snapshot->>'$.input.templateVersion' AS UNSIGNED),ignored_version
-        FROM source_plan WHERE JSON_TYPE(config_snapshot->'$.input.templateId')='STRING' ORDER BY id
+        FROM source_plan WHERE scope_id IN (SELECT id FROM collection_scope JOIN supported_scope USING(country_id,type_id))
+          AND JSON_TYPE(config_snapshot->'$.input.templateId')='STRING' ORDER BY id
         """)
     List<TemplateRef> templateRefs();
 

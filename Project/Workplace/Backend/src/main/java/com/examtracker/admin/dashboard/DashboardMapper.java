@@ -21,7 +21,7 @@ interface DashboardMapper {
     @Select("SELECT state,COUNT(*) FROM (" + DashboardSql.PLANS + ") plans GROUP BY state ORDER BY state")
     List<Group> plans(Instant now);
 
-    @Select("SELECT kind,COUNT(*) FROM review_task WHERE status='PENDING' GROUP BY kind ORDER BY kind")
+    @Select("SELECT kind,COUNT(*) FROM supported_review WHERE status='PENDING' GROUP BY kind ORDER BY kind")
     List<Group> pending();
 
     @Select("""

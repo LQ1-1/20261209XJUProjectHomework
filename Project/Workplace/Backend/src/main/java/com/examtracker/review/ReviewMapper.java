@@ -12,7 +12,7 @@ import static com.examtracker.review.ReviewData.*;
 interface ReviewMapper {
     String TASK = """
         SELECT id,kind,verification_id,batch_id,staging_id,session_id,business_version,reason,status,version,
-               created_at,updated_at,resolved_by,resolved_at,result FROM review_task
+               created_at,updated_at,resolved_by,resolved_at,result,NULL AS summary FROM review_task
         """;
 
     @Select(TASK + " WHERE id=#{id}")
@@ -21,7 +21,9 @@ interface ReviewMapper {
     @Select(TASK + " WHERE id=#{id} FOR UPDATE")
     Task lock(long id);
 
-    @Select(TASK + """
+    @Select("""
+        SELECT id,kind,verification_id,batch_id,staging_id,session_id,business_version,reason,status,version,
+               created_at,updated_at,resolved_by,resolved_at,result,summary FROM supported_review
         WHERE status=#{state} AND (#{kind} IS NULL OR kind=#{kind})
         ORDER BY updated_at DESC,id DESC LIMIT #{size} OFFSET #{offset}
         """)
@@ -182,6 +184,7 @@ interface ReviewMapper {
 
     @Select("""
         SELECT s.id FROM exam_session s JOIN exam_session_source c ON c.session_id=s.id
+        JOIN supported_scope a ON a.country_id=s.country_id AND a.type_id=s.type_id
         WHERE s.entry_type='MANUAL' AND s.archive_at>#{now}
           AND NOT EXISTS (SELECT 1 FROM review_task r WHERE r.kind='MANUAL_CHECK' AND r.session_id=s.id
               AND r.result='DEFER' AND r.business_version=s.version AND r.resolved_at>TIMESTAMPADD(DAY,

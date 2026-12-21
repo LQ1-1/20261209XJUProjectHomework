@@ -1,4 +1,10 @@
 export default {
+  referenceData: 'Reference data', systemSettings: 'System settings', advancedFilters: 'More filters',
+  scheduleLink: 'Goethe exam schedule URL', linkHint: 'Paste an official Goethe-Institut exam schedule URL for a location outside China.',
+  linkDuplicate: 'Already added. The existing entry is shown first.', linkSaved: 'Saved for verification. No further input needed.',
+  goetheOnly: 'Use an exam schedule URL on www.goethe.de.', regionExcluded: 'Exam locations in China are currently unsupported.',
+  maintenance: 'Collector settings', sourceList: 'Source list', manage: 'Manage', emptyLinks: 'Paste a schedule URL above to add your first source.',
+  linkState: { WAITING: 'Awaiting review', DRAFT: 'Draft for review', ACTIVE: 'Enabled', PAUSED: 'Disabled' },
   samplePages: 'Choose non-empty files within the page limit set in the draft.',
   pageRules: 'End the URL with the page parameter set to 1. Supply page rules and total or complete.',
   unknownCity: 'Verify the unknown city and select it from the directory. Add it to the directory first if needed.',

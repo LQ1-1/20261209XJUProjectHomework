@@ -13,7 +13,7 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
   const reads: Record<string, unknown> = {
     'auth/me': { id: 1, username: 'editor', role: owner ? 'SUPER_ADMIN' : 'ADMIN', enabled: true, version: 1, mustChangePassword: false },
     'auth/csrf': { headerName: 'X-Test', token: 'signed' },
-    'admin/catalog': {
+    'admin/catalog/supported': {
       types: [{ id: 1, name: 'Example Test', brandId: 2, languageId: 3, levelIds: [], enabled: true }],
       brands: [{ id: 2, name: 'Example', enabled: true }], languages: [{ id: 3, names: { en: 'English' }, enabled: true }], levels: [],
     },
@@ -112,7 +112,7 @@ test('drill-down scopes logs by plan and UTC interval across pages', async ({ pa
 
 test('manual correction writes through the versioned review only', async ({ page }) => {
   const { writes, errors } = await setup(page, 'MANUAL_CHECK')
-  await button(page, '公共审核池').click()
+  await button(page, '待审核').click()
   await button(page, '查看详情').click()
   await button(page, '修正').click()
   await page.getByRole('dialog').getByRole('button', { name: '提交修正' }).click()
@@ -124,7 +124,7 @@ test('manual correction writes through the versioned review only', async ({ page
 
 test('verified reschedule requires a target lookup and explicit confirmation', async ({ page }) => {
   const { writes, errors } = await setup(page, 'ANOMALY')
-  await button(page, '公共审核池').click()
+  await button(page, '待审核').click()
   await button(page, '查看详情').click()
   await page.getByLabel('原场次 ID').fill('12')
   await expect(button(page, '修正')).toBeDisabled()
@@ -142,7 +142,7 @@ test('verified reschedule requires a target lookup and explicit confirmation', a
 test('expired details and a stale current session cannot be approved', async ({ page }) => {
   const { data, writes } = await setup(page, 'CONFLICT')
   data.current!.data.version = 4
-  await button(page, '公共审核池').click()
+  await button(page, '待审核').click()
   await button(page, '查看详情').click()
   await expect(page.getByText(/关联场次已更新/)).toBeVisible()
   await expect(button(page, '确认通过')).toHaveCount(0)
@@ -158,6 +158,7 @@ test('expired details and a stale current session cannot be approved', async ({ 
 
 test('owner edits policy and source limit with versions and confirms cleanup', async ({ page }) => {
   const { writes, errors } = await setup(page, 'MISSING', true)
+  await button(page, '系统设置').click()
   await button(page, '保留策略').click()
   await button(page, '编辑').click()
   await page.getByLabel('批次统计').fill('2')
@@ -194,7 +195,7 @@ test('batch review filters invalid records and shows the affected sessions befor
   row.valid = false
   row.data.issues = ['UNKNOWN_CITY']
   data.rows.push(row)
-  await button(page, '公共审核池').click()
+  await button(page, '待审核').click()
   await button(page, '查看详情').click()
   await expect(page.getByText(/缺失场次 ID/)).toContainText('#14, #16')
   await page.getByLabel('仅查看异常行').check()
@@ -210,13 +211,13 @@ test('batch review filters invalid records and shows the affected sessions befor
 test('an unresolved city cannot be published as a new national session', async ({ page }) => {
   const { data, writes } = await setup(page, 'ANOMALY')
   data.rows[0]!.data.issues = ['UNKNOWN_CITY']
-  await button(page, '公共审核池').click()
+  await button(page, '待审核').click()
   await button(page, '查看详情').click()
   await button(page, '修正').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(/请先核实未知城市/)).toBeVisible()
   await dialog.getByLabel(/我已核对官方来源/).check()
-  await dialog.getByPlaceholder('Asia/Shanghai').fill('Europe/Berlin')
+  await dialog.getByPlaceholder('Europe/Berlin').fill('Europe/Berlin')
   await button(page, '提交修正').click()
   await expect(dialog.getByRole('alert')).toContainText('未知城市')
   expect(writes).toHaveLength(0)
@@ -224,6 +225,7 @@ test('an unresolved city cannot be published as a new national session', async (
 
 test('owner edits missing thresholds, restores inheritance and keeps conflicting input', async ({ page }) => {
   const { writes, errors } = await setup(page, 'MISSING', true)
+  await button(page, '系统设置').click()
   await button(page, '缺失保护').click()
   await button(page, '修改全局阈值').click()
   const dialog = page.getByRole('dialog')

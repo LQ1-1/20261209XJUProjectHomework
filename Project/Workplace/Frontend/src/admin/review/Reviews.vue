@@ -59,7 +59,8 @@ function reset() { page.value = 1; processed.value = undefined }
       <p v-if="list.data.value?.length === 0" class="blank">{{ t('ops.noTasks') }}</p>
       <div v-for="row in list.data.value" :key="row.id" class="record">
         <div>
-          <strong>#{{ row.id }} · {{ t('ops.' + row.kind) }}</strong>
+          <strong>{{ t('ops.' + row.kind) }} · #{{ row.id }}</strong>
+          <p v-if="row.summary">{{ row.summary }}</p>
           <p>{{ row.reason }} · {{ adminTime(row.updatedAt, zone) }} {{ zone }}</p>
           <p v-if="row.result">{{ t('ops.result') }} · {{ row.result }}</p>
         </div>

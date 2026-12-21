@@ -7,20 +7,20 @@ import Editor from '../Editor.vue'
 import Changes from './Changes.vue'
 import { buildDraft, mergeSettings, requiredRules, ruleKeys, validUrl, type Directory, type Plan, type Settings, type Template } from './model'
 
-const props = defineProps<{ scopeId: number; country: string; templates: Template[]; plan?: Plan; directory?: Directory }>()
+const props = defineProps<{ initialUrl?: string; scopeId: number; country: string; templates: Template[]; plan?: Plan; directory?: Directory }>()
 const emit = defineEmits<{ saved: [value: Plan]; close: [] }>()
 const { t } = useI18n()
 const { busy, error, run } = useAction()
 const original = props.plan?.draft ?? props.plan?.live
 const version = props.plan?.version
-const sourceUrl = ref(props.plan?.sourceUrl || '')
+const sourceUrl = ref(props.plan?.sourceUrl || props.initialUrl || '')
 const name = ref(original?.input.name || '')
 const remarks = ref(original?.input.remarks || '')
 const selection = ref(props.templates.find(t => t.id === original?.input.templateId &&
   t.version === original.input.templateVersion)?.id ?? '')
 const template = computed(() => props.templates.find(t => t.id === selection.value))
 const settings = ref<Settings>(original ? mergeSettings(original.settings) : {
-  requestUrl: '', countryFilter: props.country, format: 'HTML', datePattern: 'uuuu-MM-dd', timezone: null, rules: {},
+  requestUrl: props.initialUrl || '', countryFilter: props.country, format: 'HTML', datePattern: 'uuuu-MM-dd', timezone: null, rules: {},
 })
 settings.value.countryFilter = props.country
 const labelMode = computed({
@@ -98,7 +98,7 @@ function submit() {
   <Editor :title="t(plan ? 'src.editDraft' : 'src.addPlan')" wide :busy="busy" :error="error"
     :action="t('src.saveDraft')" @close="emit('close')" @save="submit">
     <label>{{ t('admin.name') }}<input v-model.trim="name" required maxlength="160"></label>
-    <label>{{ t('src.citation') }}<input type="url" v-model.trim="sourceUrl" :disabled="!!plan" required maxlength="1024"></label>
+    <label>{{ t('src.citation') }}<input type="url" v-model.trim="sourceUrl" :disabled="!!plan || !!initialUrl" required maxlength="1024"></label>
     <label>{{ t('src.template') }}
       <select v-model="selection" @change="apply(false)">
         <option value="">{{ t('src.custom') }}</option>

@@ -33,3 +33,5 @@
   .ops .metrics { gap: 8px; }
   .ops .metrics button, .ops .panel { padding: 12px; }
 }
+.ops details.panel summary, .ops form.panel summary { margin: 0; font-weight: 600; }
+.ops details[open] > .fields { margin-top: 14px; }

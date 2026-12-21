@@ -51,6 +51,11 @@ function submit() {
 
 <template>
   <div class="stack">
+    <section v-if="current && rows.length === 1 && rows[0]?.data.examDateStart &&
+      current.data.examDateStart !== rows[0].data.examDateStart" class="panel">
+      <h3>{{ t('ops.current') }} → {{ t('ops.incoming') }}</h3>
+      <strong>{{ current.data.examDateStart }} → {{ rows[0].data.examDateStart }}</strong>
+    </section>
     <section class="panel">
       <h3>#{{ task.id }} · {{ t('ops.' + task.kind) }} · {{ t('ops.' + task.status) }}</h3>
       <p>{{ task.reason }} · {{ t('ops.versions', { task: task.version, business: task.businessVersion }) }}</p>

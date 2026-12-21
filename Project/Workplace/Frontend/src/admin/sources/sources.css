@@ -31,3 +31,14 @@
 .sources .lookup p { margin-top: 4px; }
 .sources a { color: var(--blue); font-size: 14px; text-underline-offset: 3px; }
 .sources .snapshot { overflow-wrap: anywhere; }
+.sources .intake { background: var(--field); border: 1px solid var(--line); padding: clamp(14px, 3vw, 24px); }
+.sources .intake > div { display: flex; gap: 10px; margin-block: 10px; }
+.sources .intake button { flex: none; }
+.sources .section-head h3 { margin: 0; }
+.sources .return { margin-top: 12px; color: var(--blue); }
+.sources .link-row > div:first-child { flex: 1 1 280px; min-width: 0; }
+.admin .sources .highlighted { border-left: 3px solid var(--blue); padding-left: 12px; }
+.sources .link-row button { color: var(--blue); }
+@media (max-width: 560px) {
+  .sources .intake > div { flex-direction: column; }
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LocalField from './LocalField.vue'
 import { Plus, X } from '@lucide/vue'
@@ -23,7 +23,10 @@ const emit = defineEmits<{ close: []; saved: [id: number] }>()
 const { t, locale } = useI18n()
 const { busy, error, run } = useAction()
 const form = ref(props.correction?.initial ?? (props.detail ? structuredClone(props.detail.data) : emptyExam()))
-const catalog = useRead<Catalog>(() => 'catalog')
+const catalog = useRead<Catalog>(() => 'catalog/supported')
+watch(catalog.data, value => {
+  if (!form.value.typeId && value?.types.length === 1) form.value.typeId = value.types[0]!.id
+})
 const countries = useRead<Place[]>(() => 'geography/countries')
 const cities = useRead<Place[]>(() => form.value.countryId ? 'geography/cities?countryId=' + form.value.countryId : undefined)
 const centers = useRead<Center[]>(() => form.value.cityId ? 'geography/centers?cityId=' + form.value.cityId : undefined)
@@ -84,7 +87,7 @@ function submit() {
       </section>
     </template>
     <div class="fields">
-      <label>{{ t('typeIds') }}
+      <label v-if="catalog.data.value?.types.length !== 1">{{ t('typeIds') }}
         <select required v-model="form.typeId" :disabled="!!detail || fromBatch" @change="form.levelId = null">
           <option disabled :value="null">{{ t('admin.choose') }}</option>
           <option v-for="row in catalog.data.value?.types" :value="row.id" :key="row.id"
@@ -101,7 +104,7 @@ function submit() {
       <label>{{ t('countryIds') }}
         <select required v-model="form.countryId" :disabled="!!detail || fromBatch" @change="form.cityId = form.centerId = form.parentSessionId = null">
           <option disabled :value="null">{{ t('admin.choose') }}</option>
-          <option v-for="row in countries.data.value" :key="row.id" :value="row.id" :disabled="!row.enabled">{{ display(row, locale) }}</option>
+          <option v-for="row in countries.data.value?.filter(c => c.code !== 'CN')" :key="row.id" :value="row.id" :disabled="!row.enabled">{{ display(row, locale) }}</option>
         </select>
       </label>
       <p v-if="correction?.unknownCity">{{ t('admin.unknownCity') }}</p>
@@ -122,7 +125,7 @@ function submit() {
         <label>{{ t('admin.parent') }}<input type="number" min="1" v-model="form.parentSessionId" :disabled="!!detail"></label>
         <label>{{ t('admin.zone') }}<input :value="zone" disabled></label>
       </template>
-      <label v-else>{{ t('admin.zone') }}<input v-model.trim="form.timezone" list="zones" required placeholder="Asia/Shanghai"></label>
+      <label v-else>{{ t('admin.zone') }}<input v-model.trim="form.timezone" list="zones" required placeholder="Europe/Berlin"></label>
       <label>{{ t('admin.start') }}<LocalField v-model="form.examDateStart" required min="1000-01-01" max="9998-12-31" /></label>
       <label>{{ t('admin.end') }}<LocalField v-model="form.examDateEnd" :min="form.examDateStart" max="9998-12-31" /></label>
       <label v-if="detail">{{ t('statuses') }}

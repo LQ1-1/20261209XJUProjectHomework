@@ -64,6 +64,7 @@ abstract class DispatchFixture {
     @Autowired Transport http;
     long actor;
     Scope scope;
+    Long fixtureType;
     final String host = UUID.randomUUID() + ".example.org";
     final String url = "https://" + host + "/list?country=DE";
 
@@ -78,12 +79,14 @@ abstract class DispatchFixture {
         actor = admins.superAdmin().getId();
         long country = sql.queryForObject("SELECT id FROM country WHERE code='DE'", Long.class);
         long type = sql.queryForObject("SELECT id FROM exam_type WHERE name=?", Long.class, examType());
+        if (sql.update("INSERT IGNORE INTO supported_exam_type VALUES(?)",type)==1) fixtureType = type;
         scope = sources.saveScope(new ScopeInput(country, type, 7, true, null), actor);
     }
 
     // Real commits are needed for competing workers. Remove only this test's own scope and URLs.
     @AfterEach
     void cleanup() {
+        if (fixtureType != null) sql.update("DELETE FROM supported_exam_type WHERE type_id=?",fixtureType);
         if (scope == null) return;
         sql.update("DELETE FROM collection_host WHERE host=?", host);
         sql.update("""

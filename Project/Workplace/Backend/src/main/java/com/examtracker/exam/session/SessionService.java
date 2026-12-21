@@ -1,5 +1,6 @@
 package com.examtracker.exam.session;
 
+import com.examtracker.common.SupportedScope;
 import com.examtracker.common.directory.DirectoryWriter;
 import com.examtracker.exam.catalog.CatalogService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import static org.springframework.http.HttpStatus.*;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SessionService {
+    private final SupportedScope supported;
     private final CatalogService catalog;
     private final SessionMapper mapper;
     private final DirectoryWriter writer;
@@ -56,6 +58,7 @@ public class SessionService {
     private Detail write(Long id, Input data, Long actor, Long verification, Instant observedAt) {
         if ((id == null) != (data.version() == null)) throw new ResponseStatusException(BAD_REQUEST);
         if (mapper.lockType(data.typeId()) == null) throw new ResponseStatusException(NOT_FOUND);
+        if (!supported.includes(data.countryId(), data.typeId())) throw new ResponseStatusException(BAD_REQUEST);
         catalog.validateSelection(data.typeId(), data.levelId());
         var start = data.examDateStart();
         var end = data.examDateEnd() == null ? start : data.examDateEnd();

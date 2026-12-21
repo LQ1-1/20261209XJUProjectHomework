@@ -43,13 +43,18 @@ function details(value: string) {
             <option v-for="category in categories" :key="category" :value="category">{{ t('ops.' + category) }}</option>
           </select>
         </label>
-        <label>{{ t('ops.action') }}<input v-model.trim="form.action" pattern="[A-Za-z0-9_]{1,64}" placeholder="ONLINE_TEST"></label>
-        <label>{{ t('ops.logStatus') }}<input v-model.trim="form.status" pattern="[a-zA-Z_]{1,32}" list="log-status" placeholder="SUCCESS"></label>
-        <label>{{ t('ops.actor') }} ID<input v-model="form.actorId" type="number" min="1"></label>
-        <label>{{ t('ops.target') }} ID<input v-model="form.targetId" type="number" min="1"></label>
         <label>{{ t('ops.from') }}<input type="datetime-local" v-model="form.from"></label>
         <label>{{ t('ops.until') }}<input type="datetime-local" v-model="form.until"></label>
       </div>
+      <details :open="plan != null">
+        <summary>{{ t('admin.advancedFilters') }}<template v-if="plan && form.targetId === String(plan)"> · {{ t('src.plan') }} #{{ plan }}</template>{{ form.action || form.status || form.actorId || form.targetId ? ' •' : '' }}</summary>
+        <div class="fields">
+          <label>{{ t('ops.action') }}<input v-model.trim="form.action" pattern="[A-Za-z0-9_]{1,64}" placeholder="ONLINE_TEST"></label>
+          <label>{{ t('ops.logStatus') }}<input v-model.trim="form.status" pattern="[a-zA-Z_]{1,32}" list="log-status" placeholder="SUCCESS"></label>
+          <label>{{ t('ops.actor') }} ID<input v-model="form.actorId" type="number" min="1"></label>
+          <label>{{ t('ops.target') }} ID<input v-model="form.targetId" type="number" min="1"></label>
+        </div>
+      </details>
       <datalist id="log-status"><option v-for="s in ['SUCCESS','FAILED','CANCELLED','SKIPPED','INTERRUPTED']" :key="s">{{ s }}</option></datalist>
       <p role="alert" v-if="invalid">{{ t('ops.range') }}</p>
       <div class="actions">

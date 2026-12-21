@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, provide } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LayoutDashboard, ShieldAlert, ListChecks, ScrollText, Settings, CalendarDays, Database, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
+import { LayoutDashboard, ChevronDown, BookOpen, ShieldAlert, ListChecks, ScrollText, Settings, CalendarDays, Database, Languages, MapPin, Users, KeyRound, LogOut, ArrowLeft } from '@lucide/vue'
 import { displayZoneKey, supportedZone } from './time'
 import Toolbar from '../shared/Toolbar.vue'
 import { user, restore, logout } from './access/session'
@@ -30,8 +30,14 @@ const icons = {
 }
 type Section = keyof typeof icons
 const section = ref<Section>('exams')
-const sections = computed(() => (Object.keys(icons) as Section[]).filter(key =>
-  !['accounts', 'retention', 'missingPolicy'].includes(key) || user.value?.role === 'SUPER_ADMIN'))
+const primary: Section[] = ['exams', 'reviews', 'sources', 'dashboard']
+const groups = computed(() => [
+  { key: 'referenceData', icon: BookOpen, items: ['catalog', 'geography'] as Section[] },
+  { key: 'systemSettings', icon: Settings, items: (user.value?.role === 'SUPER_ADMIN'
+    ? ['logs', 'missingPolicy', 'retention', 'accounts', 'passwordChange']
+    : ['logs', 'passwordChange']) as Section[] },
+])
+const expanded = ref<string>()
 const zones = Intl.supportedValuesOf('timeZone')
 const kind = ref<Kind>()
 const logPlan = ref<number>()
@@ -43,6 +49,7 @@ function navigate(key: Section, filter?: { kind?: Kind; plan?: number }) {
   if (key === 'dashboard') dashboard.reload()
   kind.value = filter?.kind
   logPlan.value = filter?.plan
+  expanded.value = groups.value.find(group => group.items.includes(key))?.key
   section.value = key
 }
 watch(user, () => { zone.value = 'Asia/Shanghai'; navigate('exams') })
@@ -68,9 +75,22 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     <Credentials v-else-if="user?.mustChangePassword" />
     <div v-else-if="user" class="admin-grid">
       <nav :aria-label="t('admin.title')">
-        <button v-for="key in sections" :key="key" :aria-pressed="section === key" @click="navigate(key)">
+        <button v-for="key in primary" :key="key" :aria-pressed="section === key" @click="navigate(key)">
           <component :is="icons[key]" :size="18" />{{ t('admin.' + key) }}
         </button>
+        <div v-for="group in groups" :key="group.key" class="nav-group">
+          <button :aria-expanded="expanded === group.key" :aria-controls="group.key"
+            :class="{ current: group.items.includes(section) }"
+            @click="expanded = expanded === group.key ? undefined : group.key">
+            <component :is="group.icon" :size="18" />{{ t('admin.' + group.key) }}
+            <ChevronDown class="chevron" :size="16" />
+          </button>
+          <div v-show="expanded === group.key" :id="group.key">
+            <button v-for="key in group.items" :key="key" :aria-pressed="section === key" @click="navigate(key)">
+              <component :is="icons[key]" :size="16" />{{ t('admin.' + key) }}
+            </button>
+          </div>
+        </div>
       </nav>
       <section class="content">
         <template v-if="section === 'dashboard'">

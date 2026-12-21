@@ -86,7 +86,8 @@ class GeographyTest {
 
         String url = "/api/v1/public/geography/filters";
         mvc.perform(get(url)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.countries.length()").value(249))
+                .andExpect(jsonPath("$.countries.length()").value(248))
+                .andExpect(jsonPath("$.countries[?(@.code == 'CN')]").isEmpty())
                 .andExpect(jsonPath("$.cities.length()").value(1))
                 .andExpect(jsonPath("$.cities[0].countryId").value(de.id()))
                 .andExpect(jsonPath("$.cities[0].names.zh").value("慕尼黑"))
@@ -95,7 +96,7 @@ class GeographyTest {
                 .andExpect(jsonPath("$.centers[0].cityId").value(city.id()))
                 .andExpect(jsonPath("$.centers[0].officialUrl").doesNotExist());
         geo.updateCountry(de.id(), new CountryInput(de.names(), false, de.version()), actor);
-        mvc.perform(get(url)).andExpect(jsonPath("$.countries.length()").value(248))
+        mvc.perform(get(url)).andExpect(jsonPath("$.countries.length()").value(247))
                 .andExpect(jsonPath("$.cities").isEmpty()).andExpect(jsonPath("$.centers").isEmpty());
     }
 

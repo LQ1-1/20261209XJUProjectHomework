@@ -30,7 +30,7 @@ async function setup(page: Page, account?: typeof admin) {
       return route.fulfill({ status: 204 })
     }
     if (path === 'admin/accounts') return route.fulfill({ json: [owner, admin] })
-    if (path === 'admin/catalog') return route.fulfill({ json: catalog })
+    if (path === 'admin/catalog' || path === 'admin/catalog/supported') return route.fulfill({ json: catalog })
     if (path === 'admin/geography/countries') return route.fulfill({ json: [
       { id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' }, enabled: true, version: 2 },
     ] })
@@ -62,6 +62,7 @@ test('login rotates CSRF, mandatory change blocks navigation and signs out', asy
 
 test('only ordinary accounts have controls and changes use the displayed version', async ({ page }) => {
   const { writes } = await setup(page, owner)
+  await page.getByRole('button', { name: '系统设置' }).click()
   await page.getByRole('button', { name: '账户管理' }).click()
   await expect(page.locator('.record').filter({ hasText: 'owner' }).getByRole('button')).toHaveCount(0)
   await page.getByRole('button', { name: '禁用' }).click()
@@ -72,6 +73,7 @@ test('only ordinary accounts have controls and changes use the displayed version
 
 test('ordinary administrator can edit a dictionary, expiry clears the editor without retrying', async ({ page }) => {
   const { state, writes } = await setup(page, admin)
+  await page.getByRole('button', { name: '基础数据' }).click()
   await page.getByRole('button', { name: '考试字典' }).click()
   await expect(page.getByText('账户管理')).toHaveCount(0)
   await page.getByRole('button', { name: '编辑' }).click()
@@ -91,7 +93,7 @@ test('mobile editor keeps the draft on conflict, including national zone and dis
   await page.getByLabel('语言', { exact: true }).selectOption('en')
   await page.getByRole('button', { name: 'Add session' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox', { name: 'Exam name' }).selectOption('1')
+  await expect(dialog.getByRole('combobox', { name: 'Exam name' })).toHaveCount(0)
   await dialog.getByRole('combobox', { name: 'Country or region' }).selectOption('5')
   await dialog.getByLabel('Time zone (IANA)', { exact: true }).fill('Europe/Berlin')
   await dialog.getByLabel('First exam date').fill('2028-03-20')
@@ -145,4 +147,66 @@ test('editing a session uses its own windows and original version, preserving of
   await expect(dialog).toHaveCount(0)
   expect(writes).toEqual([{ ...data, examDateStart: '2028-04-18', status: 'RESCHEDULED',
     windows: [{ ...data.windows[0], startTime: '08:15' }] }])
+})
+
+test('single link intake on mobile preserves rejected links and shows duplicates', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await setup(page, admin)
+  const entries: object[] = []
+  await page.route('**/admin/sources/links', route => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: entries })
+    const body = request.postDataJSON()
+    expect(Object.keys(body)).toEqual(['url'])
+    expect(request.headers()['x-test']).toBe('signed')
+    if (body.url.includes('/ins/cn/')) return route.fulfill({ status: 409 })
+    const duplicate = entries.length > 0
+    if (!duplicate) entries.push({ sourceId: 2, planId: null, name: null, url: body.url, state: 'WAITING', updatedAt: '2026-12-17T01:00:00Z' })
+    return route.fulfill({ json: { sourceId: 2, duplicate } })
+  })
+  const nav = page.getByRole('navigation', { name: '管理后台' })
+  await expect(nav.getByRole('button')).toHaveCount(6)
+  await nav.getByText('系统设置').click()
+  await expect(nav.getByText('审计日志')).toBeVisible()
+  await expect(nav.getByText(/账户管理|缺失保护|保留策略/)).toHaveCount(0)
+  await nav.getByText('来源与采集').click()
+  await expect(page.locator('.sources input, .sources select')).toHaveCount(1)
+  const input = page.getByLabel('Goethe 考试日程链接')
+  const submit = page.getByRole('button', { name: '添加来源' })
+  const cn = 'https://www.goethe.de/ins/cn/en/'
+  await input.fill(cn)
+  await submit.click()
+  await expect(input).toHaveValue(cn)
+  await expect(page.getByRole('alert')).toContainText('暂不支持中国地区')
+  const jp = 'https://www.goethe.de/ins/jp/ja/spr/prf/gzb1.cfm'
+  await input.fill(jp)
+  await submit.click()
+  await expect(page.locator('.link-row')).toContainText('待核验')
+  await input.fill(jp)
+  await submit.click()
+  await expect(page.getByText(/该链接已存在/)).toBeVisible()
+  await expect(page.locator('.link-row')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.screenshot({ path: info.outputPath('intake.png'), fullPage: true })
+})
+
+test('saved draft opens its exact maintenance plan and returns to the simple form', async ({ page }) => {
+  await setup(page, admin)
+  const url = 'https://www.goethe.de/ins/sg/en/kur/prf/anm.html'
+  const scope = { id: 3, countryId: 5, typeId: 1, intervalDays: 7, enabled: false, version: 0 }
+  const plan = { id: 12, sourceId: 4, scope, sourceUrl: url, live: null, draft: null, enabled: false }
+  const reads: Record<string, unknown> = {
+    links: [{ sourceId: 4, name: 'Goethe · Singapore', planId: 12, url, state: 'DRAFT', updatedAt: '2026-12-17T01:00:00Z' }],
+    scopes: [{ ...scope, id: 2 }, scope], 12: plan, 'template-updates': [], '12/dispatch': { processorReady: false, state: { recent: [] } },
+  }
+  await page.route('**/api/v1/admin/sources**', route => {
+    const key = route.request().url().split('admin/sources')[1]!
+    return route.fulfill({ json: key === '?scopeId=3' ? [{ ...plan, id: 11 }, plan] : reads[key.slice(1)] ?? [] })
+  })
+  await page.getByRole('button', { name: '来源与采集' }).click()
+  await page.getByRole('button', { name: '维护', exact: true }).click()
+  await expect(page.locator('.selector select').first()).toHaveValue('3')
+  await expect(page.locator('.selector select').last()).toHaveValue('12')
+  await page.locator('.return').click()
+  await expect(page.getByLabel('Goethe 考试日程链接')).toBeVisible()
 })

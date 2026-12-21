@@ -40,7 +40,7 @@ function finish(id: number) {
       <button class="primary" @click="open(0)"><Plus :size="17" />{{ t('admin.newExam') }}</button>
     </div>
   </div>
-  <div class="fields">
+  <div class="exam-filters">
     <label>{{ t('admin.scope') }}
       <select v-model="scope" @change="page = 1">
         <option v-for="s in scopes" :key="s" :value="s">{{ t('scope.' + s) }}</option>
@@ -52,6 +52,7 @@ function finish(id: number) {
         <option v-for="s in statuses" :key="s" :value="s">{{ t('status.' + s) }}</option>
       </select>
     </label>
+    <button v-if="scope !== 'ALL' || status" @click="scope = 'ALL'; status = ''; page = 1">{{ t('reset') }}</button>
   </div>
   <Feedback :error="error" :pending="pending" :retry="reload" />
   <Feedback :error="detail.error.value" :pending="detail.pending.value" :retry="detail.reload" />
@@ -59,7 +60,7 @@ function finish(id: number) {
   <div v-if="data && !data.items.length" class="blank">{{ t('noMatch') }}</div>
   <div v-for="{ exam, archived } in data?.items" :key="exam.id" class="record">
     <div>
-      <strong>#{{ exam.id }} · {{ exam.examName }} {{ exam.level }}</strong>
+      <strong>{{ exam.examName }} {{ exam.level }}</strong> <span class="exam-id">#{{ exam.id }}</span>
       <p>{{ exam.examDateStart }}<template v-if="exam.examDateEnd"> – {{ exam.examDateEnd }}</template>
         · {{ [exam.country, exam.city, exam.center].filter(Boolean).join(' / ') }}
       </p>

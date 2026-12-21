@@ -17,7 +17,7 @@ public final class ReviewData {
 
     public record Task(long id, Kind kind, Long verificationId, Long batchId, Long stagingId, Long sessionId,
                        long businessVersion, String reason, State status, long version, Instant createdAt,
-                       Instant updatedAt, Long resolvedBy, Instant resolvedAt, String result) {}
+                       Instant updatedAt, Long resolvedBy, Instant resolvedAt, String result, String summary) {}
     public record Row(long id, Entry data, boolean valid) {}
     public record Preview(Task task, Batch batch, List<Row> rows, SessionData.Detail current, List<Long> missingSessionIds,
                           boolean detailsExpired) {}

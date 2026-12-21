@@ -8,6 +8,7 @@ export interface Task {
   id: number
   kind: Kind
   status: typeof states[number]
+  summary?: string | null
   reason: string
   version: number
   businessVersion: number

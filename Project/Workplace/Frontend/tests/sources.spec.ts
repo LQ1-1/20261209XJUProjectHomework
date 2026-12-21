@@ -36,7 +36,8 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS',
     if (path === 'auth/csrf') return respond({ headerName: 'X-Test', token: 'csrf' })
     if (path.startsWith('admin/exams?')) return respond({ items: [], total: 0 })
     if (path === 'admin/geography/countries') return respond([sg ? { id: 5, code: 'SG', names: { zh: '新加坡', en: 'Singapore' } } : { id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
-    if (path === 'admin/catalog') return respond({
+    if (path === 'admin/sources/links') return respond([])
+    if (path === 'admin/catalog/supported') return respond({
       types: [{ id: 1, brandId: 8, name: brand === 'IELTS' ? 'IELTS Academic' : 'Goethe-Zertifikat' }],
       brands: [{ id: 8, name: brand }], languages: [],
     })
@@ -88,6 +89,7 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS',
   })
   await page.goto('/admin')
   await page.getByRole('button', { name: '来源与采集' }).click()
+  await button(page, '采集维护').click()
   await expect(page.getByText('最近任务')).toBeVisible()
   return writes
 }

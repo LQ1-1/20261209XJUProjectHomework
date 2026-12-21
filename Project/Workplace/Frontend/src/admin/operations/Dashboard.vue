@@ -15,7 +15,6 @@ const { t } = useI18n()
 const selection = ref<Metric>()
 const filter = ref('')
 const page = ref(1)
-const runs = ['recent', 'exceptions'] as const
 const plans = computed(() => props.summary.plans.reduce((total, row) => total + row.count, 0))
 const detail = useRead<Page<Item>>(() => selection.value && 'dashboard/' + selection.value.toUpperCase() +
   '?page=' + page.value + '&size=20' + (filter.value ? '&state=' + filter.value : ''))
@@ -36,19 +35,7 @@ function show(metric: Metric, state = '') {
       </div>
     </div>
     <div class="stack">
-      <div class="metrics">
-        <button v-for="key in metrics" :key="key" :aria-pressed="selection === key" @click="show(key)">
-          {{ t('ops.' + key) }}<ArrowUpRight :size="17" /><strong>{{ summary[key] }}</strong>
-        </button>
-      </div>
       <div class="columns">
-        <section class="panel">
-          <h3>{{ t('ops.plans') }}</h3>
-          <button class="summary-link" @click="show('plans')">{{ t('scope.ALL') }}<b>{{ plans }}</b></button>
-          <button class="summary-link" v-for="row in summary.plans" :key="row.key" @click="show('plans', row.key)">
-            {{ t('ops.plan.' + row.key) }}<b>{{ row.count }}</b>
-          </button>
-        </section>
         <section class="panel">
           <h3>{{ t('ops.pending') }}</h3>
           <p v-if="!summary.pending.length">{{ t('ops.noTasks') }}</p>
@@ -56,6 +43,23 @@ function show(metric: Metric, state = '') {
             {{ t('ops.' + row.key) }}<b>{{ row.count }}</b>
           </button>
         </section>
+        <section class="panel">
+          <h3>{{ t('ops.exceptions') }}</h3>
+          <p v-if="!summary.exceptions.length">{{ t('ops.empty') }}</p>
+          <div v-for="run in summary.exceptions" :key="run.id" class="record">
+            <div>
+              <button @click="emit('logs', run.planId)">{{ t('src.plan') }} #{{ run.planId }} · {{ t('src.' + run.status) }}
+                <ArrowUpRight :size="16" /></button>
+              <p>#{{ run.id }} · {{ adminTime(run.createdAt, zone) }} <template v-if="run.httpStatus">· HTTP {{ run.httpStatus }}</template></p>
+              <p v-if="run.reason">{{ run.reason }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="metrics">
+        <button v-for="key in metrics" :key="key" :aria-pressed="selection === key" @click="show(key)">
+          {{ t('ops.' + key) }}<ArrowUpRight :size="17" /><strong>{{ summary[key] }}</strong>
+        </button>
       </div>
       <section v-if="selection" class="panel detail">
         <div class="row">
@@ -77,10 +81,17 @@ function show(metric: Metric, state = '') {
         <Pager v-model="page" :total="detail.data.value?.total" />
       </section>
       <div class="columns">
-        <section v-for="key in runs" :key="key" class="panel">
-          <h3>{{ t('ops.' + key) }}</h3>
-          <p v-if="!summary[key].length">{{ t('ops.empty') }}</p>
-          <div v-for="run in summary[key]" :key="run.id" class="record">
+        <section class="panel">
+          <h3>{{ t('ops.plans') }}</h3>
+          <button class="summary-link" @click="show('plans')">{{ t('scope.ALL') }}<b>{{ plans }}</b></button>
+          <button class="summary-link" v-for="row in summary.plans" :key="row.key" @click="show('plans', row.key)">
+            {{ t('ops.plan.' + row.key) }}<b>{{ row.count }}</b>
+          </button>
+        </section>
+        <details class="panel">
+          <summary>{{ t('ops.recent') }}</summary>
+          <p v-if="!summary.recent.length">{{ t('ops.empty') }}</p>
+          <div v-for="run in summary.recent" :key="run.id" class="record">
             <div>
               <button @click="emit('logs', run.planId)">{{ t('src.plan') }} #{{ run.planId }} · {{ t('src.' + run.status) }}
                 <ArrowUpRight :size="16" /></button>
@@ -88,7 +99,7 @@ function show(metric: Metric, state = '') {
               <p v-if="run.reason">{{ run.reason }}</p>
             </div>
           </div>
-        </section>
+        </details>
       </div>
     </div>
   </section>

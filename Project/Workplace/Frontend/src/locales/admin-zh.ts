@@ -1,11 +1,17 @@
 import type en from './admin-en'
 
 export default {
+  referenceData: '基础数据', systemSettings: '系统设置', advancedFilters: '更多筛选',
+  scheduleLink: 'Goethe 考试日程链接', linkHint: '仅支持中国地区以外的歌德学院考试。粘贴官网日程页链接即可。',
+  linkDuplicate: '该链接已存在，已置顶显示。', linkSaved: '链接已保存，等待核验。无需补填配置。',
+  goetheOnly: '请使用歌德学院官网 www.goethe.de 的考试日程链接。', regionExcluded: '暂不支持中国地区的考点。',
+  maintenance: '采集维护', sourceList: '来源列表', manage: '维护', emptyLinks: '暂无来源，请在上方添加日程链接。',
+  linkState: { WAITING: '待核验', DRAFT: '草稿待核验', ACTIVE: '已启用', PAUSED: '已停用' },
   samplePages: '文件不能为空，数量不能超过草稿设定的最多页数。',
   pageRules: '请确认页码参数位于网址末尾、初值为 1，并填写分页规则以及 total 或 complete。',
   unknownCity: '请先核实未知城市并从地理字典选择。若城市缺失，请先补充字典。',
   missingPolicy: '缺失保护',
-  dashboard: '仪表盘', reviews: '公共审核池', logs: '审计日志', retention: '保留策略',
+  dashboard: '仪表盘', reviews: '待审核', logs: '审计日志', retention: '保留策略',
   retentionRange: '请填写 1 至 36500 的整数天数。批次统计期限不得短于已发布或拒绝记录的期限。',
   needRule: '草稿至少需要一条解析规则。',
   sources: '来源与采集', sampleSize: '请选择非空且不超过 2 MiB 的样本。', cooling: '地址仍在冷却，请刷新状态后核对。',

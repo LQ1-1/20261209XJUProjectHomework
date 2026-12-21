@@ -1,5 +1,6 @@
 package com.examtracker.datasource;
 
+import com.examtracker.common.SupportedScope;
 import com.examtracker.admin.AdminMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ import static org.springframework.http.HttpStatus.*;
 @Transactional
 @RequiredArgsConstructor
 public class SourceService {
+    private final SupportedScope supported;
     private final SourceMapper mapper;
     private final SourceTemplates templates;
     private final ObjectMapper json;
@@ -35,7 +37,7 @@ public class SourceService {
 
     public Scope saveScope(@Valid ScopeInput input, long actor) {
         var directory = mapper.directory(input.countryId(), input.typeId());
-        if (directory == null || input.enabled() && !directory.active())
+        if (!supported.includes(input.countryId(), input.typeId()) || directory == null || input.enabled() && !directory.active())
             throw new ResponseStatusException(BAD_REQUEST, "Unavailable country or exam");
         var previous = mapper.byPair(input.countryId(), input.typeId());
         int days = input.intervalDays() != null ? input.intervalDays()
@@ -61,6 +63,7 @@ public class SourceService {
     }
 
     public List<Template> available(long country, long type) {
+        if (!supported.includes(country, type)) return List.of();
         var directory = required(mapper.directory(country, type));
         return templates.available(directory.country(), directory.examType());
     }
@@ -268,6 +271,7 @@ public class SourceService {
     }
 
     private SourceMapper.Directory directory(Scope scope) {
+        if (!supported.includes(scope.countryId(), scope.typeId())) throw new ResponseStatusException(BAD_REQUEST);
         return required(mapper.directory(scope.countryId(), scope.typeId()));
     }
 

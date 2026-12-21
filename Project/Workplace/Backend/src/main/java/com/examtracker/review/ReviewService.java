@@ -1,5 +1,6 @@
 package com.examtracker.review;
 
+import com.examtracker.common.SupportedScope;
 import com.examtracker.admin.AdminMapper;
 import com.examtracker.datasource.SourceService;
 import com.examtracker.exam.session.SessionData.Input;
@@ -26,6 +27,7 @@ import static org.springframework.http.HttpStatus.*;
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class ReviewService {
+    private final SupportedScope supported;
     private final ReviewMapper db;
     private final ReviewQueue queue;
     private final PublicationService publication;
@@ -62,6 +64,10 @@ public class ReviewService {
     public void process(long taskId) {
         var b = db.batch(taskId);
         if (b == null || !"NEW".equals(b.handling())) return;
+        if (!supported.includes(b.countryId(), b.typeId())) {
+            db.handle(b.id(),"REJECTED",clock.instant());
+            return;
+        }
         lock(b);
         if (!"APPROVED".equals(b.state()) && db.newer(b)) {
             db.handle(b.id(),"SUPERSEDED",clock.instant());
@@ -110,6 +116,7 @@ public class ReviewService {
 
     public Task decide(long id, Decision decision, long actor) {
         var before = required(db.get(id));
+        if (before.sessionId()!=null && !supported.includesSession(before.sessionId())) throw invalid();
         Batch batch = null;
         if (before.batchId() != null) {
             batch = required(db.batch(required(db.taskId(before.batchId()))));
