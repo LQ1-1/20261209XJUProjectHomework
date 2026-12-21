@@ -3,7 +3,7 @@ package com.examtracker.rezeption;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
-import java.io.IOException;
+import java.util.concurrent.*;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
@@ -58,19 +58,24 @@ class LocalIntentModel implements IntentModel {
                         Map.of("role","user","content",message)));
         var request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+        var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            // Include body completion even if the runtime sends headers before inference finishes.
+            var response = exchange.get(timeout.toMillis(),TimeUnit.MILLISECONDS);
             if (response.statusCode() == 429) throw new Failure(429,"AI_BUSY");
             if (response.statusCode() == 504) throw new Failure(504,"AI_TIMEOUT");
             if (response.statusCode() != 200) throw new Failure(503,"AI_UNAVAILABLE");
             return decode(response.body());
-        } catch (HttpTimeoutException e) {
+        } catch (TimeoutException e) {
             throw new Failure(504,"AI_TIMEOUT");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Failure(504,"AI_TIMEOUT");
-        } catch (IOException e) {
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof HttpTimeoutException) throw new Failure(504,"AI_TIMEOUT");
             throw new Failure(503,"AI_UNAVAILABLE");
+        } finally {
+            exchange.cancel(true);
         }
     }
 

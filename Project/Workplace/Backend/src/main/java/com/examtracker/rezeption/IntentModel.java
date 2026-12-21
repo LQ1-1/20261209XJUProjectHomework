@@ -1,6 +1,6 @@
 package com.examtracker.rezeption;
 
-interface IntentModel {
+public interface IntentModel {
     enum Action { EXAMS, CENTERS, FOLLOW, RESET, OUT_OF_SCOPE }
     enum DateKind { EXAM, REGISTRATION, AMBIGUOUS, CLEAR, KEEP }
     record Intent(Action action, String exam, String level, String country, String city, String center,
