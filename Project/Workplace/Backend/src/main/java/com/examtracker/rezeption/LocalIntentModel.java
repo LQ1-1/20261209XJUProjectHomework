@@ -1,10 +1,24 @@
 package com.examtracker.rezeption;
 
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.ollama.OllamaChatModel;
+import org.springframework.ai.ollama.api.OllamaApi;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.ollama.management.ModelManagementOptions;
+import org.springframework.ai.ollama.management.PullModelStrategy;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.DefaultResponseErrorHandler;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import java.util.concurrent.*;
-import java.net.URI;
+import java.net.SocketTimeoutException;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.*;
@@ -28,60 +42,76 @@ class LocalIntentModel implements IntentModel {
             "country":"德国","city":"","center":"","dateKind":"EXAM","period":"NEXT_MONTH","language":"zh-CN"}
             """;
     private final ObjectMapper json;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private final URI endpoint;
-    private final String model;
+    private final ChatClient client;
     private final Duration timeout;
 
-    LocalIntentModel(ObjectMapper json, @Value("${rezeption.endpoint}") URI endpoint,
-                     @Value("${rezeption.model}") String model, @Value("${rezeption.timeout-ms}") int timeout) {
+    LocalIntentModel(ObjectMapper json, @Value("${spring.ai.ollama.base-url}") String baseUrl,
+                     @Value("${spring.ai.ollama.chat.model}") String model,
+                     @Value("${rezeption.timeout-ms}") int timeout) {
         this.json = json;
-        this.endpoint = endpoint;
-        this.model = model;
         this.timeout = Duration.ofMillis(Math.clamp(timeout, 1, 9000));
+        var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        var factory = new JdkClientHttpRequestFactory(transport);
+        factory.setReadTimeout(this.timeout);
+        var api = OllamaApi.builder().baseUrl(baseUrl)
+                .restClientBuilder(RestClient.builder().requestFactory(factory))
+                .responseErrorHandler(new DefaultResponseErrorHandler()).build();
+        var options = OllamaChatOptions.builder().model(model).temperature(0.0)
+                .numPredict(256).disableThinking().format(schema()).build();
+        var chat = OllamaChatModel.builder().ollamaApi(api).options(options)
+                .modelManagementOptions(ModelManagementOptions.builder()
+                        .pullModelStrategy(PullModelStrategy.NEVER).build())
+                .retryTemplate(new RetryTemplate(RetryPolicy.withMaxRetries(0))).build();
+        this.client = ChatClient.create(chat);
     }
 
-    private Map<String,Object> format() {
+    private static Map<String,Object> schema() {
         var fields = new LinkedHashMap<String,Object>();
         for (var field : Intent.class.getRecordComponents()) {
             var type = field.getType();
             fields.put(field.getName(), type.isEnum() ? Map.of("type","string","enum",type.getEnumConstants())
                     : Map.of("type","string"));
         }
-        return Map.of("type","json_schema","json_schema",Map.of("name","intent","strict",true,
-                "schema",Map.of("type","object","properties",fields,"required",fields.keySet(),"additionalProperties",false)));
+        return Map.of("type","object","properties",fields,"required",fields.keySet(),"additionalProperties",false);
     }
 
+    @Override
     public Intent extract(String message, String pending) {
-        var body = Map.of("model",model,"temperature",0,"max_tokens",256,"response_format",format(),
-                "messages",List.of(Map.of("role","system","content",PROMPT + "\nPending field: " + pending),
-                        Map.of("role","user","content",message)));
-        var request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Content-Type","application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        // Use literal messages so braces in the JSON example or user input are never templated.
+        var call = new FutureTask<>(() -> client.prompt().messages(
+                new SystemMessage(PROMPT + "\nPending field: " + pending),
+                new UserMessage(message)).call().content());
+        Thread.startVirtualThread(call);
         try {
-            // Include body completion even if the runtime sends headers before inference finishes.
-            var response = exchange.get(timeout.toMillis(),TimeUnit.MILLISECONDS);
-            if (response.statusCode() == 429) throw new Failure(429,"AI_BUSY");
-            if (response.statusCode() == 504) throw new Failure(504,"AI_TIMEOUT");
-            if (response.statusCode() != 200) throw new Failure(503,"AI_UNAVAILABLE");
-            return decode(response.body());
+            return decode(call.get(timeout.toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException e) {
             throw new Failure(504,"AI_TIMEOUT");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Failure(504,"AI_TIMEOUT");
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof HttpTimeoutException) throw new Failure(504,"AI_TIMEOUT");
-            throw new Failure(503,"AI_UNAVAILABLE");
+            throw translate(e.getCause());
         } finally {
-            exchange.cancel(true);
+            call.cancel(true);
         }
     }
 
-    Intent decode(String response) {
+    private static Failure translate(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RestClientResponseException response) {
+                if (response.getStatusCode().value() == 429) return new Failure(429,"AI_BUSY");
+                if (response.getStatusCode().value() == 504) return new Failure(504,"AI_TIMEOUT");
+            }
+            if (cause instanceof HttpTimeoutException || cause instanceof SocketTimeoutException
+                    || cause instanceof TimeoutException) return new Failure(504,"AI_TIMEOUT");
+            if (cause instanceof tools.jackson.core.JacksonException)
+                return new Failure(502,"AI_OUTPUT_INVALID");
+        }
+        return new Failure(503,"AI_UNAVAILABLE");
+    }
+
+    private Intent decode(String content) {
         try {
-            String content = json.readTree(response).at("/choices/0/message/content").asString();
             var node = json.readTree(content);
             if (node.size() != Intent.class.getRecordComponents().length) throw new IllegalArgumentException();
             for (var field : Intent.class.getRecordComponents()) {

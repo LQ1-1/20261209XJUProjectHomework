@@ -1,4 +1,9 @@
 spring:
+  ai:
+    ollama:
+      base-url: ${REZEPTION_OLLAMA_BASE_URL:http://127.0.0.1:11434}
+      chat:
+        model: ${REZEPTION_MODEL:gemma4-local}
   application:
     name: examtracker
   datasource:
@@ -29,8 +34,6 @@ server:
         same-site: lax
 
 rezeption:
-  endpoint: ${REZEPTION_ENDPOINT:http://127.0.0.1:8081/v1/chat/completions}
-  model: ${REZEPTION_MODEL:gemma-4}
   timeout-ms: ${REZEPTION_TIMEOUT_MS:8000}
   concurrency: ${REZEPTION_CONCURRENCY:2}
   max-length: ${REZEPTION_MAX_LENGTH:500}

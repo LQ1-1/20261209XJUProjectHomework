@@ -3,16 +3,18 @@
 ## 本地启动
 
 1. 按 [后端 README](README.md#b01-构建与验证) 准备 JDK 21、MySQL 和管理员初始化变量。先备份已有库。Spring Boot 启动时由 Flyway 应用 [V13](src/main/resources/db/migration/V13__center_exam_association.sql)，无需手工导表。不会生成模拟考试或关联。
-2. 在本机推理服务中加载已有的 Gemma 4 模型。模型文件由推理服务读取，Java 服务只访问 HTTP。运行时需支持 OpenAI 兼容的 Chat Completions、system/user 消息和 response_format=json_schema。运行时模型别名须和 REZEPTION_MODEL 一致。仅将端点指向受控的本地服务，关闭推理服务和反向代理的请求体、提示词及模型回复日志。不要把模型、密码或日志加入 Git。
-3. 在本目录执行以下命令。示例假定推理进程已把本地模型注册为 gemma-4，如不同请替换地址和别名。
+2. 参考[完整 macOS 安装和导入手册](../../doc/Gemma4本地接入手册.md)启动 Ollama，使用 `ollama list` 和 `ollama show gemma4-local` 确认已有本地模型。使用不同标签时同步更改下方配置。首次构建需要 Maven 解析 Spring AI 依赖。
+3. 在本目录执行下列命令。IDEA 用户将同名变量填入运行配置，删除旧 REZEPTION_ENDPOINT。只配置 Ollama 根地址，Spring AI 自动访问 /api/chat。无需 OpenAI API Key。
 
 ```sh
-export REZEPTION_ENDPOINT=http://127.0.0.1:8081/v1/chat/completions
-export REZEPTION_MODEL=gemma-4
+export REZEPTION_OLLAMA_BASE_URL=http://127.0.0.1:11434
+export REZEPTION_MODEL=gemma4-local
 ./mvnw spring-boot:run
 ```
 
-默认并发上限 REZEPTION_CONCURRENCY=2，输入上限 REZEPTION_MAX_LENGTH=500，推理预算 REZEPTION_TIMEOUT_MS=8000，最长可配置为 9000 毫秒。temperature=0，max_tokens=256。先推理再开启只读事务，数据库查询事务预算 2 秒。客户端按 10 秒超时。取消 HTTP 请求后是否立即停止推理由运行时决定。
+[模型适配器](src/main/java/com/examtracker/rezeption/LocalIntentModel.java) 使用 Spring AI 2.0.4 的 ChatClient 和 OllamaChatModel，禁用模型自动拉取、自动重试和思考输出。原生 format 字段携带 Intent 的 JSON Schema。后端继续校验九个字段，公开对话响应和卡片契约保持原样。只使用可信本机服务，不要开启完整提示词或响应内容日志。
+
+默认并发上限 REZEPTION_CONCURRENCY=2，输入上限 REZEPTION_MAX_LENGTH=500，推理预算 REZEPTION_TIMEOUT_MS=8000，最长可配置为 9000 毫秒。temperature=0，num_predict=256。先推理再开启只读事务，数据库查询事务预算 2 秒。客户端按 10 秒超时。取消 HTTP 请求后是否立即停止推理由运行时决定。
 
 开发时通过 Vite 同源代理访问 /ai-rezeption。生产使用 HTTPS。匿名客户端先 GET /api/v1/auth/csrf，保留会话 Cookie，按返回的 headerName 和 token 发送 POST /api/v1/public/ai-rezeption/turns。管理员维护路径和字段见[接口约定](../../doc/AI_REZEPTION_API.md)。未启动模型时普通筛选页仍可独立工作。
 
@@ -50,8 +52,8 @@ export REZEPTION_MODEL=gemma-4
 
 ## 已执行验证和限制
 
-- 本地 JDK 21.0.6、MySQL 9.4.0 独立临时库，启用 EXAMTRACKER_TEST_DB=true 后执行 ./mvnw -o package。119 项通过，0 失败，0 跳过。仅在专用测试库复跑。部署库未运行迁移。
+- 本地 JDK 21.0.6、MySQL 9.4.0 独立临时库，启用 EXAMTRACKER_TEST_DB=true 后执行 ./mvnw -o package。122 项通过，0 失败，0 跳过。仅在专用测试库复跑。部署库未运行迁移。
 - [对话接口测试](src/test/java/com/examtracker/TurnTest.java) 对比报名开始日期命中的完整公开卡片、数量及分页。[考点测试](src/test/java/com/examtracker/CenterProofTest.java) 覆盖日期范围、取消和启停。[模型 HTTP 测试](src/test/java/com/examtracker/rezeption/LocalIntentModelTest.java) 覆盖结构化响应、格式错误、繁忙、超时和离线。
-- 打包应用使用真实 HTTP 会话和本机模型桩，获取 CSRF 后返回 CLARIFY / LEVEL 和 6 个等级。控制台与应用日志均未出现本次输入标记。
+- 模型适配器测试使用本机 Ollama HTTP 桩，覆盖 /api/chat 请求格式、严格输出检查、超时、错误码和单次调用。
 - [V12](src/main/resources/db/migration/V12__goethe_intake.sql) 限定公开范围为中国以外的 Goethe-Zertifikat。未扩展生产数据范围。上海雅思等场景需要单独的联调目录。
 - 尚无实际模型变体、量化和推理运行时信息。真实模型的准确率、冷启动、预热后 P95 和 3 秒达标比例待用[固定用例](../../doc/AI_REZEPTION_ACCEPTANCE.md)实测。不能用模型桩的耗时评估部署性能。
