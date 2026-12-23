@@ -1,0 +1,20 @@
+# Candidate only. A saved sample does not authorize online access.
+id: goethe.de.berlin.b1
+version: 1
+countries: [DE]
+examTypes: [Goethe-Zertifikat]
+defaults:
+  requestUrl: https://www.goethe.de/ins/de/de/prf/ort/ber/gzb1.cfm
+  countryFilter: DE
+  format: ADAPTER
+  datePattern: uuuu-MM-dd
+  rules:
+    adapter: GOETHE_DE_BERLIN_B1
+    rows: items
+    total: count
+    country: country
+    examName: name
+    level: level
+    city: city
+    center: center
+    date: date

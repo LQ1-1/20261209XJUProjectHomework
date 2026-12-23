@@ -175,6 +175,29 @@ class DispatchTest extends DispatchFixture {
     }
 
     @Test
+    void forbiddenOnlineTestEndsBeforeParsingAndPreservesCooldown() {
+        var draft = create(url, 1);
+        service.request(draft.id(), draft.version(), Purpose.ONLINE_TEST, actor);
+        http.response = new CollectionTransport.Response(403, null, new byte[0]);
+        assertThat(worker.runOne((id, permit, body, checkpoint) -> fail("403 entered parser"))).isTrue();
+        var state = service.state(draft.id());
+        var task = state.recent().getFirst();
+        assertThat(task.status()).isEqualTo("FAILED");
+        assertThat(task.phase()).isEqualTo("FETCHING");
+        assertThat(task.reason()).isEqualTo("ACCESS_DENIED");
+        assertThat(state.onlineTest().lastHttpStatus()).isEqualTo(403);
+        assertThat(state.onlineTest().nextAllowedAt()).isEqualTo(START.plus(1, DAYS));
+        assertThat(samples.available()).isEmpty();
+        var checked = sources.get(draft.id());
+        assertThat(checked.draft().onlineTest().outcome()).isEqualTo(Outcome.FAILED);
+        assertThatThrownBy(() -> sources.publish(checked.id(), checked.version(), actor))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.request(checked.id(), checked.version(), Purpose.ONLINE_TEST, actor))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(429));
+        assertThat(http.calls).hasValue(1);
+    }
+
+    @Test
     void deniedOrChangedContentPausesWithoutOverwritingPreviousSuccess() {
         var plan = live(url,1);
         worker.runOne(RECORDS);
@@ -193,6 +216,7 @@ class DispatchTest extends DispatchFixture {
         http.response = new CollectionTransport.Response(200,null,new byte[0]);
         worker.runOne((id,permit,body,checkpoint) -> Outcome.FAILED);
         assertThat(service.state(second.id()).schedule().pausedReason()).isEqualTo("STRUCTURE_CHANGED");
+        assertThat(service.state(second.id()).recent().getFirst().phase()).isEqualTo("PARSING");
     }
 
     @Test

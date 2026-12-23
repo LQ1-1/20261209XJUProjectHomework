@@ -2,7 +2,7 @@ package com.examtracker.parser;
 
 import com.examtracker.datasource.SourceData.Format;
 import com.examtracker.datasource.SourceData.Settings;
-import com.examtracker.datasource.adapter.SingaporeAdapter;
+import com.examtracker.datasource.adapter.ScheduleAdapter;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import tools.jackson.databind.DeserializationFeature;
@@ -30,7 +30,7 @@ interface SourceDocument {
         if (adapter != null) {
             var doc = (Html) read(Format.HTML,input);
             if (doc.blocked()) return doc;
-            return new Json(SingaporeAdapter.valueOf(adapter).extract(doc.element()));
+            return new Json(ScheduleAdapter.named(adapter).extract(doc.element()));
         }
         var format = settings.format() == Format.ADAPTER
                 ? Format.valueOf(settings.rules().getOrDefault("adapterFormat", "INVALID")) : settings.format();

@@ -1,7 +1,7 @@
 package com.examtracker.datasource;
 
 import com.examtracker.datasource.adapter.ExamLabel;
-import com.examtracker.datasource.adapter.SingaporeAdapter;
+import com.examtracker.datasource.adapter.ScheduleAdapter;
 import jakarta.validation.Validator;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.HttpStatus;
@@ -112,7 +112,7 @@ class SourceTemplates {
     static boolean matchesExam(Settings settings, SourceMapper.Directory directory) {
         try {
             if (settings.rules().containsKey("adapter"))
-                return SingaporeAdapter.valueOf(settings.rules().get("adapter"))
+                return ScheduleAdapter.named(settings.rules().get("adapter"))
                         .supports(settings,directory.brand(),directory.examType());
             return ExamLabel.Mode.valueOf(settings.rules().getOrDefault("examLabelMode", "EXACT"))
                     .supports(directory.brand(), directory.examType());
@@ -142,7 +142,7 @@ class SourceTemplates {
         try {
             var rules = s.rules();
             if (rules.containsKey("adapter")) {
-                SingaporeAdapter.valueOf(rules.get("adapter"));
+                ScheduleAdapter.named(rules.get("adapter"));
                 if (s.format() != Format.ADAPTER || PagePolicy.from(s).enabled()) throw invalid();
             } else if (s.format() == Format.ADAPTER) {
                 if (!rules.keySet().containsAll(Set.of("adapterFormat","groups","rows","country","examName","date"))

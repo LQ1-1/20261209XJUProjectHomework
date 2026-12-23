@@ -122,8 +122,8 @@ class CollectionWorker {
                 int index = pages.size();
                 for (var it = active.iterator(); it.hasNext();) {
                     var c = it.next();
-                    if (!valid(c, "PARSING")) { it.remove(); continue; }
                     if (error == null) {
+                        if (!valid(c, "PARSING")) { it.remove(); continue; }
                         int count = ScheduleParser.pageCount(c.permit().settings(),response.body(),index);
                         if (index == 1) counts.put(c.task().id(), count);
                         if (count == counts.get(c.task().id()) && count > index) continue;

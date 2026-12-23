@@ -49,6 +49,8 @@ const targets = ['collection', 'onlineTest'] as const
           <strong>#{{ task.id }} · {{ t('src.' + task.purpose) }} · {{ t('src.' + task.status) }}</strong>
           <p>{{ stamp(task.scheduledAt) }} → {{ stamp(task.finishedAt) }}</p>
           <p>{{ [task.phase, task.reason].filter(Boolean).join(' · ') }}</p>
+          <p class="caution" v-if="task.reason === 'ACCESS_DENIED'">{{ t('src.fetchDenied') }}</p>
+          <p class="caution" v-else-if="task.reason === 'STRUCTURE_CHANGED'">{{ t('src.checkStructure') }}</p>
         </div>
         <p v-if="task.requestId">{{ t('src.request') }} #{{ task.requestId }}</p>
       </div>

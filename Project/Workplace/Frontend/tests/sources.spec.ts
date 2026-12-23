@@ -175,6 +175,22 @@ test('disabled scope, denied permission and a server-side cooldown prevent onlin
   expect(writes).toHaveLength(0)
 })
 
+test('the source panel explains a denied fetch and keeps publication locked', async ({ page }) => {
+  const writes = await setup(page, plan(), false, 'Goethe')
+  await page.route('**/admin/sources/12/dispatch', route => route.fulfill({ json: {
+    processorReady: true, state: { schedule: null, collection: null,
+      onlineTest: { lastAttemptAt: stamp, lastSuccessAt: null, lastHttpStatus: 403,
+        nextAllowedAt: new Date(Date.now() + 86400000).toISOString() },
+      recent: [{ id: 19, status: 'FAILED', purpose: 'ONLINE_TEST', requestId: 51,
+        phase: 'FETCHING', scheduledAt: stamp, finishedAt: stamp, reason: 'ACCESS_DENIED' }] },
+  } }))
+  await button(page, '刷新状态').click()
+  await expect(page.getByText('HTTP · 403')).toBeVisible()
+  await expect(page.getByText(/来源网站拒绝请求，未解析该响应/)).toBeVisible()
+  await expect(button(page, '发布配置')).toBeDisabled()
+  expect(writes).toEqual([])
+})
+
 test('a racing HTTP 429 refreshes the cooldown without resubmitting a test', async ({ page }) => {
   await setup(page, plan())
   let calls = 0

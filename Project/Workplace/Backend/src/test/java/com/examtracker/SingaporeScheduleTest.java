@@ -37,7 +37,7 @@ class SingaporeScheduleTest extends SessionFixture {
 
     @Test
     void selectingTemplateDoesNotAuthorizeOrEnableAnything() {
-        assertThat(sources.available(country,goethe)).isEmpty();
+        assertThat(sources.available(country,goethe)).noneMatch(t -> t.id().equals("goethe.sg.dates"));
         var t = sources.available(sg,goethe).getFirst();
         var scope = sources.saveScope(new ScopeInput(sg,goethe,7,true,null),actor);
         var p = sources.create(new Create(scope.id(),t.defaults().requestUrl(),

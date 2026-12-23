@@ -4,7 +4,7 @@ import com.examtracker.datasource.SourceData.Settings;
 import com.examtracker.datasource.SourceData.Format;
 import com.examtracker.datasource.PagePolicy;
 import com.examtracker.datasource.adapter.ExamLabel;
-import com.examtracker.datasource.adapter.SingaporeAdapter;
+import com.examtracker.datasource.adapter.ScheduleAdapter;
 import com.examtracker.exam.session.SessionData.*;
 import com.examtracker.geography.GeographyService;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +76,7 @@ public class ScheduleParser {
             return rejected("SCOPE_MISMATCH");
         try {
             var rules = settings.rules();
-            if (rules.containsKey("adapter") && !SingaporeAdapter.valueOf(rules.get("adapter"))
+            if (rules.containsKey("adapter") && !ScheduleAdapter.named(rules.get("adapter"))
                     .supports(settings,target.brand(),target.examName())) return rejected("SCOPE_MISMATCH");
             if (!rules.keySet().containsAll(Set.of("rows", "country", "examName", "date")))
                 return rejected("MISSING_RULE");

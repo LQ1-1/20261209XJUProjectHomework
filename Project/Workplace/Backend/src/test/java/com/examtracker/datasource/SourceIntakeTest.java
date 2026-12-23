@@ -35,7 +35,13 @@ class SourceIntakeTest {
         assertThat(plan.enabled()).isFalse();
         assertThat(plan.draft().input().templateId()).isEqualTo("goethe.sg.dates");
         assertThat(plan.draftPermission()).isNull();
-        for (String path : java.util.List.of("de/de/prf/ort/ber/gzb1.cfm", "gb/en/m/spr/prf/gzb1.cfm",
+        var berlin = intake.submit(new SourceIntake.Link("https://www.goethe.de/ins/de/de/prf/ort/ber/gzb1.cfm"), actor);
+        var item = intake.list().stream().filter(i -> i.sourceId()==berlin.sourceId()).findFirst().orElseThrow();
+        var candidate = plans.get(item.planId());
+        assertThat(candidate.draft().input().templateId()).isEqualTo("goethe.de.berlin.b1");
+        assertThat(candidate.enabled()).isFalse();
+        assertThat(candidate.draftPermission()).isNull();
+        for (String path : java.util.List.of("de/de/prf/ort/ber/gzb2.cfm", "gb/en/m/spr/prf/gzb1.cfm",
                 "us/en/spr/prf/gzb1.cfm", "kr/ko/spr/prf/gzb1.cfm", "jp/ja/spr/prf/gzb1.cfm",
                 "ph/en/spr/prf/gzb1.cfm", "fr/fr/m/sta/par/prf/gzb1.cfm", "ca/en/sta/tor/prf/beratung-und-information.html")) {
             var pending = intake.submit(new SourceIntake.Link("https://www.goethe.de/ins/" + path), actor);

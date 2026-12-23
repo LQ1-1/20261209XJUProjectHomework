@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 // Named, local-only adapters. A recognised template is neither a grant nor an online test.
-public enum SingaporeAdapter {
+public enum SingaporeAdapter implements ScheduleAdapter {
     GOETHE_SG("Goethe","https://www.goethe.de/ins/sg/en/kur/prf/anm.html","dd.MM.uuuu"),
     IELTS_IDP_SG("IELTS","https://ielts.idp.com/singapore/test-dates/singapore","uuuu-MM-dd");
 
