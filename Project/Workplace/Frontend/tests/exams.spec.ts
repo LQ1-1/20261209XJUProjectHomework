@@ -144,7 +144,7 @@ test('archived, postponed and cancelled sessions retain sources without registra
 
 test('numeric pagination updates the URL, closes details and restores the selected page', async ({ page }) => {
   await setup(page, [card], 240, '?scope=ALL&page=5&size=10&sort=UPDATED_DESC')
-  const nav = page.getByRole('navigation')
+  const nav = page.getByRole('navigation', { name: '场次分页' })
   await expect(nav.locator('[aria-current]')).toHaveText('5')
   await page.getByRole('article').getByRole('button').click()
   await nav.getByRole('button', { name: '第 24 页' }).click()
