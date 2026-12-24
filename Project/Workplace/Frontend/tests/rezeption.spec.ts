@@ -317,3 +317,35 @@ for (const width of [375, 768]) {
     await page.screenshot({ path: info.outputPath('mobile.png'), fullPage: true })
   })
 }
+
+for (const width of [375, 1280]) {
+  test('conversation sides, small talk and retained search at ' + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 820 })
+    const first = { kind: 'CHAT', message: '你好！今天过得怎么样？', context: clarify.context }
+    const { turns } = await setup(page, { turns: [clarify, first, { ...first, message: '当然可以，我们接着聊。' }, clarify] })
+    const input = page.getByLabel('你的问题')
+    for (const question of ['德国的 Goethe', '你好']) {
+      await input.fill(question)
+      await input.press('Enter')
+      await expect(page.locator('.thinking')).toHaveCount(0)
+    }
+    const user = page.locator('.user .bubble').last()
+    const assistant = page.locator('.assistant .bubble').last()
+    await expect(assistant).toHaveText(first.message)
+    const u = (await user.boundingBox())!
+    const a = (await assistant.boundingBox())!
+    expect(u.x).toBeGreaterThan(width / 2)
+    expect(a.x).toBeLessThan(width / 3)
+    await expect(page.locator('.assistant').last().locator('.suggest')).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('chat-' + width + '.png') })
+    await input.fill('再讲一个' + '哈'.repeat(480))
+    await input.press('Enter')
+    await expect(page.getByText('当然可以，我们接着聊。')).toBeVisible()
+    expect(turns[2]?.body.previousChat).toEqual({ question: '你好', answer: first.message })
+    expect(await page.locator('.stream').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await input.fill('B1')
+    await input.press('Enter')
+    await expect(page.locator('.assistant').last().locator('.bubble')).toHaveText(clarify.message)
+    expect(turns[3]?.body.context).toEqual(clarify.context)
+  })
+}

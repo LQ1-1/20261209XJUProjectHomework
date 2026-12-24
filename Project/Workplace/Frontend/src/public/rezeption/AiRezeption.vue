@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Bot, RefreshCw, RotateCcw, Send, Square, User } from '@lucide/vue'
 import Toolbar from '../../shared/Toolbar.vue'
@@ -14,6 +14,7 @@ const { options } = useDirectory()
 const { messages, pending, cancelling, send, retry, cancel, reset, loadMore } = useRezeption()
 
 const input = ref('')
+const editor = ref<HTMLTextAreaElement>()
 const stream = ref<HTMLElement>()
 const userScrolled = ref(false)
 
@@ -31,7 +32,22 @@ async function scrollToLatest(force = false) {
 }
 
 watch(() => messages.value.length, () => { void scrollToLatest() })
-watch(pending, value => { if (value) { userScrolled.value = false; void scrollToLatest(true) } })
+watch(pending, async value => {
+  if (value) {
+    userScrolled.value = false
+    await scrollToLatest(true)
+    return
+  }
+  await nextTick()
+  const el = stream.value
+  const reply = el?.querySelector<HTMLElement>('.assistant:last-child')
+  if (el && reply && !userScrolled.value) {
+    // Show the first result, not the bottom of a long stack of exam cards.
+    el.scrollTop += Math.min(el.scrollHeight - el.scrollTop - el.clientHeight,
+      Math.max(0, reply.getBoundingClientRect().top - el.getBoundingClientRect().top - 12))
+  }
+  if (document.activeElement === document.body) editor.value?.focus({ preventScroll: true })
+})
 
 onMounted(() => { void scrollToLatest(true) })
 
@@ -121,13 +137,13 @@ function moreLabel(index: number) {
         </button>
       </header>
 
-      <section ref="stream" class="stream" aria-live="polite" aria-label="Conversation" @scroll="onScroll">
+      <section ref="stream" class="stream" role="log" aria-live="polite" :aria-label="t('rezeption.conversation')" @scroll="onScroll">
         <div v-if="!messages.length" class="welcome">
           <Bot :size="34" aria-hidden="true" />
           <h2>{{ t('rezeption.welcomeTitle') }}</h2>
           <p>{{ t('rezeption.welcomeHint') }}</p>
           <div class="examples">
-            <button v-for="example in [t('rezeption.example1'), t('rezeption.example2'), t('rezeption.example3')]"
+            <button v-for="example in [t('rezeption.example1'), t('rezeption.example2'), t('rezeption.example3'), t('rezeption.casual')]"
               :key="example" type="button" class="example" @click="input = example; submit()">
               {{ example }}
             </button>
@@ -135,13 +151,13 @@ function moreLabel(index: number) {
         </div>
 
         <template v-for="(item, index) in messages" :key="index">
-          <article v-if="item.role === 'user'" class="message user">
-            <span class="who"><User :size="14" aria-hidden="true" />{{ t('rezeption.you') }}</span>
+          <article v-if="item.role === 'user'" class="turn user">
+            <span class="who"><span class="avatar"><User :size="16" aria-hidden="true" /></span>{{ t('rezeption.you') }}</span>
             <p class="bubble">{{ item.text }}</p>
           </article>
 
-          <article v-else class="message assistant">
-            <span class="who"><Bot :size="14" aria-hidden="true" />{{ t('rezeption.assistant') }}</span>
+          <article v-else class="turn assistant">
+            <span class="who"><span class="avatar"><Bot :size="17" aria-hidden="true" /></span>{{ t('rezeption.assistant') }}</span>
 
             <template v-if="item.failed">
               <p class="bubble failed" role="alert">{{ failureText(item.failed) }}</p>
@@ -234,8 +250,8 @@ function moreLabel(index: number) {
                 </div>
               </template>
 
-              <!-- OUT_OF_SCOPE / RESET -->
-              <template v-else>
+              <!-- Casual replies have no filter actions. -->
+              <template v-else-if="item.response.kind === 'OUT_OF_SCOPE' || item.response.kind === 'RESET'">
                 <div class="suggest">
                   <a class="secondary link-button" :href="filterHref(item.response.query)">
                     <ArrowUpRight :size="15" />{{ t('rezeption.useFilter') }}
@@ -249,8 +265,8 @@ function moreLabel(index: number) {
 
       <form class="composer" @submit.prevent="submit">
         <label class="sr-only" for="rezeption-input">{{ t('rezeption.inputLabel') }}</label>
-        <textarea id="rezeption-input" v-model="input" rows="2" maxlength="500"
-          :placeholder="t('rezeption.placeholder')" :disabled="pending" @keydown="onKeydown"></textarea>
+        <textarea ref="editor" id="rezeption-input" v-model="input" rows="1" maxlength="500"
+          :placeholder="t('rezeption.placeholder')" :readonly="pending" @keydown="onKeydown"></textarea>
         <button v-if="pending" type="button" class="secondary" :disabled="cancelling" @click="cancel">
           <Square :size="15" />{{ t('rezeption.stop') }}
         </button>
@@ -264,38 +280,41 @@ function moreLabel(index: number) {
 </template>
 
 <style scoped>
-.rezeption { min-height: 100vh; display: flex; flex-direction: column; }
-.rezeption-main { flex: 1; display: flex; flex-direction: column; padding-top: 26px; padding-bottom: 24px; max-width: 860px; }
+.rezeption { height: 100dvh; min-height: 480px; display: flex; flex-direction: column; }
+.rezeption-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 26px; padding-bottom: 24px; max-width: 900px; }
 .rezeption-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 2px solid var(--ink); }
 .rezeption-head h1 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.04em; line-height: 1.1; }
 .rezeption-head h1::after { content: ''; display: inline-block; background: var(--red); width: .16em; height: .16em; margin-left: .09em; }
 .rezeption-head p { color: var(--muted); margin-top: 8px; font-size: 15px; max-width: 620px; }
-.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--edge); background: var(--field); padding: 8px 14px; font-size: 14px; min-height: 40px; }
+.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--edge); background: var(--field); padding: 8px 14px; border-radius: 10px; font-size: 14px; min-height: 40px; }
 .secondary:enabled:hover { border-color: var(--blue); color: var(--blue); }
 .link-button { text-decoration: none; color: var(--ink); }
 .link-button:hover { color: var(--blue); border-color: var(--blue); }
-.stream { flex: 1; overflow-y: auto; padding: 22px 4px 12px; display: flex; flex-direction: column; gap: 22px; max-height: calc(100vh - 300px); min-height: 300px; overscroll-behavior: contain; }
-/* 主题的 .message 用于结果区空状态（居中大标题），这里限定为对话气泡的局部样式。 */
-.message { display: grid; gap: 8px; text-align: start; padding: 0; }
-.message h2 { justify-content: flex-start; }
-.welcome { text-align: center; padding: 46px 0 30px; color: var(--muted); }
-.welcome svg { color: var(--blue); }
+.stream { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 8px; display: flex; flex-direction: column; gap: 20px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.turn { display: flex; flex-direction: column; align-items: flex-start; flex: none; min-width: 0; gap: 8px; }
+.turn > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.turn.user { align-items: flex-end; }
+.turn :is(.cards, .center-group, .more) { width: 100%; }
+.welcome { text-align: center; margin-block: auto; padding: 18px 0; color: var(--muted); }
+.welcome svg { color: var(--blue); background: color-mix(in srgb, var(--blue) 9%, transparent); padding: 12px; width: 58px; height: 58px; border-radius: 20px; }
 .welcome h2 { justify-content: center; color: var(--ink); font-size: 22px; margin-top: 12px; }
 .welcome p { margin-top: 8px; font-size: 15px; }
 .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
-.example { border: 1px solid var(--edge); background: var(--field); padding: 9px 14px; font-size: 14px; }
+.example { border-radius: 20px; border: 1px solid var(--edge); background: var(--field); padding: 9px 14px; font-size: 14px; }
 .example:hover { border-color: var(--blue); color: var(--blue); }
-.who { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.message.user .who { color: var(--blue); }
-.bubble { margin: 0; font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
-.message.user .bubble { background: var(--field); border: 1px solid var(--line); border-left: 4px solid var(--blue); padding: 12px 16px; }
-.message.assistant .bubble { padding: 2px 0; }
+.who { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.user .who { flex-direction: row-reverse; }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--paper); }
+.user .avatar { background: color-mix(in srgb, var(--blue) 12%, var(--paper)); color: var(--blue); }
+.turn .bubble { max-width: min(78%, 64ch); padding: 12px 16px; margin: 0; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; }
+.user .bubble { color: var(--paper); background: var(--blue); border-radius: 18px 4px 18px 18px; }
+.assistant .bubble { background: var(--field); border: 1px solid var(--line); border-radius: 4px 18px 18px; box-shadow: 0 2px 4px #12162406; }
 .bubble.thinking { color: var(--muted); }
 .bubble.failed { color: var(--warning); }
 .fail-actions, .suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
 .request-id { font-size: 12px; color: var(--muted); }
 .options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.option { border: 1px solid var(--ink); background: var(--field); padding: 8px 16px; font-size: 14px; font-weight: 500; }
+.option { border-radius: 20px; color: var(--blue); border: 1px solid var(--line); background: var(--field); padding: 8px 16px; font-size: 14px; font-weight: 500; }
 .option:enabled:hover { background: var(--ink); color: var(--paper); }
 .query-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 13px; }
 .query-label { color: var(--muted); margin-right: 2px; }
@@ -309,19 +328,25 @@ function moreLabel(index: number) {
 .text-link { color: var(--blue); text-decoration: underline; font-size: 13px; }
 .center-group + .center-group { margin-top: 16px; }
 .group-title { font-size: 15px; margin: 12px 0 8px; color: var(--muted); letter-spacing: .02em; }
-.center-group :deep(.center-card) + :deep(.center-card) { margin-top: 10px; }
+.center-group :deep(.center-card + .center-card) { margin-top: 10px; }
 .city-directory { font-size: 13px; color: var(--muted); margin-top: 12px; }
-.composer { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 10px; padding: 14px 0 8px; background: var(--paper); border-top: 1px solid var(--line); }
-.composer textarea { flex: 1; min-height: 54px; max-height: 150px; resize: vertical; border: 1px solid var(--edge); background: var(--field); color: var(--ink); padding: 10px 12px; font: inherit; font-size: 15px; }
-.composer textarea:focus { border-color: var(--ink); outline: none; }
-.composer .primary { margin: 0; padding: 10px 18px; display: inline-flex; align-items: center; gap: 6px; min-height: 42px; }
+.composer { display: flex; align-items: flex-end; gap: 10px; padding: 10px; border: 1px solid var(--edge); background: var(--field); border-radius: 18px; box-shadow: 0 4px 16px #16191c08; }
+.composer:focus-within { border-color: var(--blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 14%, transparent); }
+.composer textarea { min-width: 0; flex: 1; min-height: 44px; max-height: 128px; resize: none; border: none; outline: none; color: var(--ink); background: transparent; padding: 9px 6px; font: inherit; field-sizing: content; }
+.composer .primary { margin: 0; padding: 10px 18px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; background: var(--blue); color: var(--paper); border-radius: 12px; }
+.composer .primary:enabled:hover { background: var(--ink); }
 .disclaimer { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 740px) {
-  .rezeption-main { padding-top: 18px; width: 92%; }
-  .stream { max-height: calc(100vh - 280px); padding-top: 16px; }
-  .composer { flex-wrap: nowrap; }
-  .composer textarea { min-height: 48px; }
+  .rezeption-main { padding-top: 18px; width: 92%; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .rezeption-head { flex-wrap: nowrap; gap: 6px; padding-bottom: 12px; align-items: center; }
+  .rezeption-head p { display: none; }
+  .stream { padding: 14px 2px; gap: 16px; }
+  .turn .bubble { max-width: 88%; padding: 10px 13px; }
+  .welcome { padding: 8px 0; }
+  .examples { margin-top: 14px; gap: 6px; }
+  .example { padding: 7px 10px; }
+  .composer { padding: 6px; gap: 4px; }
   .composer .primary, .composer .secondary { padding: 9px 12px; }
   .rezeption-head h1 { font-size: 26px; }
 }

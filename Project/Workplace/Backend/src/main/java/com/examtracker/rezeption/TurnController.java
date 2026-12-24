@@ -16,18 +16,20 @@ import static com.examtracker.rezeption.IntentModel.*;
 class TurnController {
     private final IntentModel model;
     private final Conversation conversation;
+    private final Clock clock;
     private final Semaphore slots;
     private final int maxLength;
 
-    TurnController(IntentModel model, Conversation conversation, @Value("${rezeption.concurrency}") int concurrency,
+    TurnController(IntentModel model, Conversation conversation, Clock clock, @Value("${rezeption.concurrency}") int concurrency,
                    @Value("${rezeption.max-length}") int maxLength) {
+        this.clock = clock;
         this.model = model;
         this.conversation = conversation;
         this.slots = new Semaphore(Math.max(1,concurrency));
         this.maxLength = maxLength;
     }
 
-    record Request(String message, String uiLocale, String timeZone, Conditions.Context context) {}
+    record Request(String message, String uiLocale, String timeZone, Conditions.Context context, Exchange previousChat) {}
 
     @PostMapping
     ResponseEntity<?> turn(@RequestBody Request request) {
@@ -37,13 +39,26 @@ class TurnController {
                 || !("zh-CN".equals(request.uiLocale()) || "en".equals(request.uiLocale()))
                 || request.timeZone() == null || !ZoneId.getAvailableZoneIds().contains(request.timeZone()))
             return error(400,"INVALID_REQUEST",id,start);
+        var previous = request.previousChat();
+        if (previous != null && (previous.question() == null || previous.answer() == null
+                || previous.question().length() > maxLength || previous.answer().length() > 1200))
+            return error(400,"INVALID_REQUEST",id,start);
+        String message = request.message().strip();
+        var context = request.context();
+        var zone = ZoneId.of(request.timeZone());
+        var now = ZonedDateTime.now(clock.withZone(zone));
+        String direct = ClockReplies.answer(message,now);
+        if (direct != null) return ResponseEntity.ok().header("X-Request-Id",id).body(chat(direct,context));
         if (!slots.tryAcquire()) return error(429,"AI_BUSY",id,start);
         try {
-            String message = request.message().strip();
-            var context = request.context();
             String pending = context == null || context.pending() == null ? "" : context.pending().name();
-            var intent = model.extract(message,pending);
-            var result = conversation.answer(intent,message,request.uiLocale(),ZoneId.of(request.timeZone()),context);
+            var turn = new Turn(message,pending,request.uiLocale(),previous,context != null,now,start);
+            Map<String,Object> result;
+            if (!SearchRouting.isSearch(turn) && model.isChat(turn)) {
+                result = chat(model.chat(turn),context);
+            } else {
+                result = conversation.answer(model.extract(turn),message,request.uiLocale(),zone,context);
+            }
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start);
             if (elapsed >= 9900) return error(504,"AI_TIMEOUT",id,start);
             log.info("rezeption id={} kind={} ms={}",id,result.get("kind"),elapsed);
@@ -59,6 +74,14 @@ class TurnController {
         } finally {
             slots.release();
         }
+    }
+
+    private static Map<String,Object> chat(String message, Conditions.Context context) {
+        var result = new LinkedHashMap<String,Object>();
+        result.put("kind","CHAT");
+        result.put("message",message);
+        result.put("context",context);
+        return result;
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

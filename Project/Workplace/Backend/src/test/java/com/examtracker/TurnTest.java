@@ -34,7 +34,7 @@ class TurnTest extends SessionFixture {
     }
 
     JsonNode turn(Intent intent, JsonNode previous) throws Exception {
-        when(model.extract(anyString(),anyString())).thenReturn(intent);
+        when(model.extract(any(Turn.class))).thenReturn(intent);
         var body = json.createObjectNode().put("message","test").put("timeZone","Asia/Shanghai").put("uiLocale","en");
         if (previous != null) body.set("context",previous.get("context"));
         var result = mvc.perform(post(URL).with(csrf()).contentType("application/json").content(json.writeValueAsBytes(body)))
@@ -47,6 +47,16 @@ class TurnTest extends SessionFixture {
         mvc.perform(post(URL).contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(post(URL).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         mvc.perform(post(URL).with(csrf()).contentType("application/json").content("{")).andExpect(status().isBadRequest());
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void calendarAnswersWithoutAnyModelCall() throws Exception {
+        var result = mvc.perform(post(URL).with(csrf()).contentType("application/json").content("""
+                {"message":"今年是那一年","timeZone":"Asia/Shanghai","uiLocale":"zh-CN"}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("CHAT")).andReturn();
+        assertThat(json.readTree(result.getResponse().getContentAsByteArray()).path("message").asString())
+                .matches("今年是 [0-9]{4} 年。");
         verifyNoInteractions(model);
     }
 
@@ -96,7 +106,7 @@ class TurnTest extends SessionFixture {
 
     @Test
     void errorsExposeOnlyCodeAndRequestId() throws Exception {
-        when(model.extract(anyString(),anyString())).thenThrow(new Failure(504,"AI_TIMEOUT"));
+        when(model.extract(any(Turn.class))).thenThrow(new Failure(504,"AI_TIMEOUT"));
         mvc.perform(post(URL).with(csrf()).contentType("application/json").content("""
             {"message":"private test question","timeZone":"UTC","uiLocale":"en"}
             """)).andExpect(status().isGatewayTimeout()).andExpect(jsonPath("$.code").value("AI_TIMEOUT"))
