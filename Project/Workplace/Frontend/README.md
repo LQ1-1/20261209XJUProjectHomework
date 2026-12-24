@@ -67,10 +67,11 @@ npm run dev -- --host localhost
 
 - [登录与账户](src/admin/access/)在登录前及认证成功后分别请求 CSRF 令牌。临时密码登录后先改密，再重新登录。超级管理员可新增、启停普通管理员及重置其密码。会话失效后，下一次请求回到登录界面。写入失败不会自动重发。
 - [字典](src/admin/catalog/Dictionary.vue)支持国家、考试语言的多语言名称和启停，城市、别名、考点、品牌、考试类型与等级维护。城市按国家选择，考点和别名按城市选择。字典启用不触发采集。
+- [考点–考试关联](src/admin/catalog/AssociationPanel.vue)：在「地理字典 → 考试中心」行点「考试关联」打开。列表显示类型、等级、UTC 核验时间与官方证据链接；可新增与编辑关联（含停用），更新携带列表中的 `version`。等级由所选考试类型决定：不设等级的类型必须留空，设等级的类型必须选一个可用等级；证据地址须为不含凭据与片段的 HTTP(S) URL，核验时间按 UTC 填写且不得晚于当前时间。停用只把 `enabled` 置为 false，不删除记录。接口见 `Project/doc/AI_REZEPTION_API.md` 第 3 节，纯校验逻辑见 [associations.ts](src/admin/catalog/associations.ts)。
 - [场次](src/admin/exams/)默认列出全部时期，含未发布与已归档记录。新场次默认不公开。全国安排需手填归档时区，城市和考点使用字典时区。报名时间保持官方精度。批次标识使用字母、数字、点、下划线或短横线，最长 64 位。只编辑本级批次，沿用上级时保留继承关系。
 - 保存场次会按人工核验处理，请先核实官方来源。编辑锁定考试类型、等级、国家和上级场次。变更日期时选择改期。版本冲突时先核对表单内容，再关闭并重新读取记录。版本历史可展开查看保存时的字段快照。
 
-`npm test` 包含[后台数据与验证规则](tests/admin.test.ts)。停止其他 Vite 开发进程后，在未设置 TLS 环境变量的终端运行 `npm run test:e2e`。[后台浏览器测试](tests/admin.spec.ts)拦截管理接口，真实会话 Cookie 和数据库写入需另用独立数据库与 HTTPS 联调。
+`npm test` 包含[后台数据与验证规则](tests/admin.test.ts)与[考点关联校验](tests/associations.test.ts)。停止其他 Vite 开发进程后，在未设置 TLS 环境变量的终端运行 `npm run test:e2e`。[后台浏览器测试](tests/admin.spec.ts)拦截管理接口，真实会话 Cookie 和数据库写入需另用独立数据库与 HTTPS 联调。
 
 ## F05 来源与采集
 

@@ -47,4 +47,11 @@ export default {
   invalidSource: 'Use HTTP or HTTPS URLs without credentials for sources and online registration.',
   reschedule: 'To change the exam dates, select Rescheduled. Create a new session for an archived exam.',
   duplicateSlot: 'Each window needs a unique key.', late: 'Registration cannot start after the exam ends.',
+  examAssociations: 'Exam associations', addAssociation: 'Add association', noAssociations: 'No exam associations yet.',
+  associationsHint: 'Only associations with official evidence and manual verification are used in public centre lookup. Disabling keeps the record but removes it from public results.',
+  associationNote: 'Use a verified official source URL without credentials or fragments. Enter the verification time in UTC; future timestamps are rejected.',
+  evidenceUrl: 'Official evidence URL', verifiedAt: 'Verified', verifiedAtUtc: 'Verified at (UTC)',
+  examType: 'Exam type', level: 'Level', noLevel: 'No level',
+  levelRequired: 'Select a level for this exam type.', levelMismatch: 'The selected level does not apply to this exam type.',
+  verifiedMissing: 'Enter a valid verification time.', verifiedFuture: 'Verification time cannot be in the future (UTC).',
 }

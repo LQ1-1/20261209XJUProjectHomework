@@ -6,6 +6,7 @@ import { api } from '../access/session'
 import { useRead, useAction } from '../requests'
 import Feedback from '../Feedback.vue'
 import Editor from '../Editor.vue'
+import AssociationPanel from './AssociationPanel.vue'
 import { display, type Place, type Label, type Catalog, type Center, type ExamType, type Alias } from './model'
 
 const props = defineProps<{ geography: boolean }>()
@@ -93,6 +94,12 @@ function submit() {
     else children.reload()
   })
 }
+
+// 考点–考试关联（F04/B02 交叉）：管理员维护公开考点查询所需的核验证据。
+const associationCenter = ref<Center>()
+function openAssociations(row: Center) {
+  associationCenter.value = row
+}
 </script>
 
 <template>
@@ -133,7 +140,12 @@ function submit() {
       </p>
     </div>
     <button v-if="kind === 'aliases'" @click="edit(row)"><Trash2 :size="16" />{{ t('admin.delete') }}</button>
-    <button v-else @click="edit(row)"><Pencil :size="16" />{{ t('admin.edit') }}</button>
+    <div v-else class="actions">
+      <button v-if="kind === 'centers'" @click="openAssociations(row as Center)">
+        {{ t('admin.examAssociations') }}
+      </button>
+      <button @click="edit(row)"><Pencil :size="16" />{{ t('admin.edit') }}</button>
+    </div>
   </div>
   <Editor v-if="form" :title="t(removing ? 'admin.delete' : form.id ? 'admin.edit' : 'admin.add') + ' · ' + t('admin.' + kind)"
     :busy="busy" :error="error" :action="removing ? t('admin.delete') : undefined" @close="form = undefined" @save="submit">
@@ -171,4 +183,6 @@ function submit() {
     </template>
     <label v-if="kind !== 'aliases'"><input type="checkbox" v-model="form.enabled">{{ t('admin.enabled') }}</label>
   </Editor>
+  <AssociationPanel v-if="associationCenter" :center="associationCenter"
+    @close="associationCenter = undefined" />
 </template>

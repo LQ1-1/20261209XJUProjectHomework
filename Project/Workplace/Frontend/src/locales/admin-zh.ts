@@ -49,4 +49,11 @@ export default {
   invalidSource: '来源和在线报名地址请使用不含登录信息的 HTTP 或 HTTPS 链接。',
   reschedule: '修改考试日期时请选择“改期”。已归档的考试请另建场次。',
   duplicateSlot: '同一场次的批次标识不能重复。', late: '报名开始日期不能晚于考试结束日期。',
+  examAssociations: '考试关联', addAssociation: '添加关联', noAssociations: '暂未录入考试关联。',
+  associationsHint: '只有带官方证据、经人工核验的关联才会用于公开考点查询。停用后该关联不再用于公开结果，记录仍保留。',
+  associationNote: '请使用已核实的官方来源地址（不含登录信息和片段），核验时间按 UTC 填写；晚于当前时间的核验时间不可保存。',
+  evidenceUrl: '官方证据地址', verifiedAt: '核验时间', verifiedAtUtc: '核验时间（UTC）',
+  examType: '考试类型', level: '适用等级', noLevel: '不分等级',
+  levelRequired: '该考试类型需要选择适用等级。', levelMismatch: '所选等级不适用于该考试类型。',
+  verifiedMissing: '请填写有效的核验时间。', verifiedFuture: '核验时间不能晚于当前时间（UTC）。',
 } satisfies typeof en
