@@ -9,6 +9,8 @@ const { locale, t } = useI18n()
 const theme = ref(resolveTheme(load('theme')))
 const icons = { system: Monitor, light: Sun, dark: Moon }
 const guide = ref<HTMLDialogElement>()
+const path = typeof location === 'undefined' ? '/' : location.pathname
+const onRezeption = /^\/ai-rezeption\/?$/.test(path)
 
 watch(theme, (value, previous) => {
   document.documentElement.dataset.theme = value
@@ -19,7 +21,11 @@ watch(theme, (value, previous) => {
 <template>
   <header class="topbar">
     <div class="wrap bar">
-      <div class="brand"><img src="/mark.svg" alt="" width="32" height="32">ExamTracker</div>
+      <a class="brand" href="/" :aria-label="t('title')"><img src="/mark.svg" alt="" width="32" height="32">ExamTracker</a>
+      <nav v-if="!admin" class="main-nav" :aria-label="t('nav.label')">
+        <a href="/" :aria-current="onRezeption ? undefined : 'page'">{{ t('nav.examSearch') }}</a>
+        <a href="/ai-rezeption" :aria-current="onRezeption ? 'page' : undefined">{{ t('nav.aiRezeption') }}</a>
+      </nav>
       <div class="tools">
         <label class="picker">
           <Globe :size="18" />
@@ -53,3 +59,15 @@ watch(theme, (value, previous) => {
     <p v-for="index in [0,1,2]" :key="index">{{ t('guidance.' + index) }}</p>
   </dialog>
 </template>
+
+<style scoped>
+.brand { text-decoration: none; color: var(--ink); }
+.main-nav { display: flex; align-items: center; gap: 22px; margin-right: auto; margin-left: 30px; font-size: 15px; font-weight: 500; }
+.main-nav a { display: inline-flex; align-items: center; min-height: 40px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.main-nav a:hover { color: var(--ink); }
+.main-nav a[aria-current=page] { color: var(--ink); border-bottom-color: var(--red); }
+@media (max-width: 740px) {
+  .main-nav { margin-left: 8px; margin-right: 0; gap: 12px; font-size: 13px; order: 3; width: 100%; border-top: 1px solid var(--line); justify-content: flex-start; }
+  .bar { height: auto; min-height: 64px; padding: 8px 0; flex-wrap: wrap; }
+}
+</style>

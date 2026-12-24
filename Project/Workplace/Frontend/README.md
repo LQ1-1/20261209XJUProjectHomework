@@ -98,6 +98,18 @@ npm run dev -- --host localhost
 
 [单元测试](tests/operations.test.ts)检查动作、版本、时区和期限边界。[浏览器测试](tests/operations.spec.ts)使用隔离接口验证筛选、审核、冲突和清理确认。真实来源接入与首批核验按 [B10 计划](../../doc/GIT_SCHEDULE.md)单独验收。
 
+## AI Rezeption 对话页
+
+[对话页](src/public/rezeption/AiRezeption.vue)位于独立路径 `/ai-rezeption`，复用公开端的 `Toolbar.vue`、`theme.css`、`ExamCard.vue`、报名详情与目录加载。主导航在公开端显示「筛选查询 / AI Rezeption」两个入口。页面只调用 `POST /api/v1/public/ai-rezeption/turns` 与 `GET /api/v1/public/exams`，不触发采集。
+
+- 会话状态见 [useRezeption.ts](src/public/rezeption/useRezeption.ts)，纯逻辑与文案映射见 [model.ts](src/public/rezeption/model.ts)。每个标签页一次提交一轮；取消、新对话或离开页面后丢弃迟到响应。发送前从 `/api/v1/auth/csrf` 取令牌并保留会话 Cookie，失败写入 `code`/`requestId`。
+- 六类响应：`CLARIFY` 显示单个追问与可选按钮；`EXAMS` 先展示 5 张卡片并缓存同页其余 5 张，之后按该结果的 `query` 请求公开场次下一页并按场次 ID 去重；`CENTERS` 按城市分组，标注有匹配场次/所选日期暂无场次/暂无当前场次，并区分「考点官网」「核验依据」「查看场次」；`EMPTY` 提供放宽建议与筛选入口；`OUT_OF_SCOPE`、`RESET` 保留上下文或清空条件。
+- 会话保存在 `sessionStorage`（`examtracker.rezeption`），刷新后恢复；存储不可用时退回内存。新对话清空存储与消息。请求中断后恢复时保留提问并给出重试入口。
+- 失败区分繁忙、超时、非法请求、服务不可用、模型输出、网络、CSRF 与取消；失败消息保留原提问，提供「重试」与「使用筛选查询」，后者把已确认条件编码为 `/?typeIds=...` 等筛选页参数。
+- 中英文资源位于 `src/locales/zh-CN.ts`、`en.ts` 的 `nav` 与 `rezeption` 段；卡片沿用站点语言与官方名称。
+
+`npm test` 中的 [rezeption.test.ts](tests/rezeption.test.ts) 覆盖查询快照、筛选/考点链接、5+5 分页与去重、条件摘要、城市分组、失败分类与会话恢复。[rezeption.spec.ts](tests/rezeption.spec.ts) 用隔离接口验证澄清、卡片与加载更多、考点分组、空结果与超范围、超时重试、刷新恢复、语言切换及 375/768 宽度布局。
+
 ## B10 来源接入核对
 
 配合[新版后端](../Backend/README.md#b10-来源接入核对)使用。在“来源与采集”选择 IELTS Academic、IELTS General Training 或 Goethe-Zertifikat 的组合后，可手动打开对应品牌的考点目录。页面不会自动请求目录或将其填入来源。草稿的“考试名称解析”默认精确匹配，核实日程列的实际内容后再选品牌规则。
