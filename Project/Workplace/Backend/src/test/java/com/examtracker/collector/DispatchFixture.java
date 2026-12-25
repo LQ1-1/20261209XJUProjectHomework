@@ -33,6 +33,7 @@ abstract class DispatchFixture {
     }
 
     static class Transport implements CollectionTransport {
+        @Override public Mode mode() { return Mode.CHROME; }
         final AtomicInteger calls = new AtomicInteger();
         Response response = new Response(200, null, new byte[]{1});
         Runnable during = () -> {};

@@ -128,6 +128,8 @@ public class ScheduleParser {
             if (failure == null && !entries.isEmpty() && entries.stream().noneMatch(e -> e.examDateStart() != null))
                 failure = "NO_USABLE_DATE";
             return new ParsedBatch(List.copyOf(entries), failure);
+        } catch (ScheduleAdapter.MissingSchedule missing) {
+            return rejected("GOETHE_NO_SCHEDULE");
         } catch (JacksonException | CharacterCodingException | IllegalArgumentException
                  | DateTimeException | Selector.SelectorParseException malformed) {
             return rejected("INVALID_DOCUMENT_OR_RULE");

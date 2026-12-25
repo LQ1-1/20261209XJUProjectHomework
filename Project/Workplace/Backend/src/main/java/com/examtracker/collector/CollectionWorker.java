@@ -81,6 +81,8 @@ class CollectionWorker {
             if ("TEMPORARY".equals(error) || "RATE_LIMIT".equals(error))
                 retry = later(retry,service.now().plus(Duration.ofDays(1)));
             return new Fetch(code,response.body(),error,retry);
+        } catch (ChromeDocument.Unavailable missing) {
+            return new Fetch(null,null,"BROWSER_UNAVAILABLE",retry);
         } catch (UnknownHostException | ProtocolException unsafe) {
             return new Fetch(null,null,"TARGET_OR_RESPONSE_REJECTED",retry);
         } catch (IOException temporary) {
@@ -193,9 +195,11 @@ class CollectionWorker {
         try {
             Outcome outcome = Outcome.FAILED;
             if (error == null) {
-                outcome = processor.process(task.id(), c.permit(), body.stream().map(byte[]::clone).toList(),
+                var result = processor.processWithDetails(task.id(), c.permit(), body.stream().map(byte[]::clone).toList(),
                         phase -> service.enter(task, phase.name()));
-                if (outcome == null || outcome == Outcome.FAILED) error = "STRUCTURE_CHANGED";
+                outcome = result.outcome();
+                if (outcome == null || outcome == Outcome.FAILED)
+                    error = result.failure() == null ? "STRUCTURE_CHANGED" : result.failure().name();
             }
             service.complete(task, c.permit(), outcome, error, retry);
             return error == null;

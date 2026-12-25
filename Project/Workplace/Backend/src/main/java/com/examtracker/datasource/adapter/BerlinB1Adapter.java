@@ -30,7 +30,7 @@ enum BerlinB1Adapter implements ScheduleAdapter {
     }
 
     @Override
-    public JsonNode extract(Element doc) {
+    public JsonNode extract(Element doc, Settings settings) {
         JsonNode graph = null;
         for (var script : doc.select("script[type=application/ld+json]")) {
             var root = JSON.readTree(script.data());

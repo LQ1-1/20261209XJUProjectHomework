@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../access/session'
 import { useAction } from '../requests'
@@ -18,11 +18,19 @@ const name = ref(original?.input.name || '')
 const remarks = ref(original?.input.remarks || '')
 const selection = ref(props.templates.find(t => t.id === original?.input.templateId &&
   t.version === original.input.templateVersion)?.id ?? '')
-const template = computed(() => props.templates.find(t => t.id === selection.value))
+const template = computed(() => {
+  const item = props.templates.find(t => t.id === selection.value)
+  if (item?.defaults.rules.adapter !== 'GOETHE_DATES') return item
+  return { ...item, defaults: { ...item.defaults, requestUrl: sourceUrl.value } }
+})
 const settings = ref<Settings>(original ? mergeSettings(original.settings) : {
   requestUrl: props.initialUrl || '', countryFilter: props.country, format: 'HTML', datePattern: 'uuuu-MM-dd', timezone: null, rules: {},
 })
 settings.value.countryFilter = props.country
+watch(sourceUrl, (url, previous) => {
+  if (settings.value.rules.adapter === 'GOETHE_DATES' ||
+      (!props.plan && !template.value && settings.value.requestUrl === previous)) settings.value.requestUrl = url
+})
 const labelMode = computed({
   get: () => settings.value.rules.examLabelMode || 'EXACT',
   set: (mode: string) => {
@@ -102,7 +110,9 @@ function submit() {
     <label>{{ t('src.template') }}
       <select v-model="selection" @change="apply(false)">
         <option value="">{{ t('src.custom') }}</option>
-        <option v-for="row in templates" :key="row.id" :value="row.id">{{ row.id }} · v{{ row.version }}</option>
+        <option v-for="row in templates" :key="row.id" :value="row.id">
+          {{ row.defaults.rules.adapter === 'GOETHE_DATES' ? t('src.GOETHE_DATES') : row.id }} · v{{ row.version }}
+        </option>
       </select>
     </label>
     <p v-if="original?.input.templateId && !selection">{{ t('src.detached') }}</p>

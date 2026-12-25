@@ -110,7 +110,7 @@ public class SourceService {
     public Detail create(@Valid Create input, long actor) {
         SourceTemplates.checkUrl(input.sourceUrl());
         var scope = required(mapper.lockScope(input.scopeId()));
-        var draft = templates.resolve(input.draft(), directory(scope), scope.id(), null);
+        var draft = templates.resolve(input.draft(), directory(scope), scope.id(), null, input.sourceUrl());
         mapper.ensureCitation(input.sourceUrl());
         var plan = new SourcePlan();
         plan.setScopeId(scope.id());
@@ -131,7 +131,7 @@ public class SourceService {
         var plan = checked(id, input.version());
         var scope = mapper.scope(plan.getScopeId());
         var previous = read(plan.getDraftConfig() == null ? plan.getConfigSnapshot() : plan.getDraftConfig());
-        var draft = templates.resolve(input.draft(), directory(scope), scope.id(), previous);
+        var draft = templates.resolve(input.draft(), directory(scope), scope.id(), previous, mapper.citation(plan.getSourceId()));
         writeDraft(plan, draft, actor);
         return save(plan, "SOURCE_EDIT", actor);
     }

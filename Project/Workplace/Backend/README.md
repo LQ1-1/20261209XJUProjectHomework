@@ -165,7 +165,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 - 首版使用单个后端进程。启动时读取 V1 的 `collection.*` 参数。默认每 60 秒检查本地计划，并发 3（1–10），等待队列 100。工作线程从 MySQL 挑选任务，线程池满时未预占任务仍留在库中。在线测试和手动采集优先，其次首次启用，再次为周期和重试。等待满一小时按最高优先级排序。
 - [RequestGate](src/main/java/com/examtracker/collector/RequestGate.java) 在短事务内同时取得任务、主机和网址的访问资格。提交后才发出请求。规范化仅用于限频，查询参数保持原顺序。共享请求取更长的最低间隔，同一主机同时只发一次请求，间隔至少 10 秒。停启、失败、中断均保留网址冷却。
-- [HTTP 传输](src/main/java/com/examtracker/collector/PublicHttpTransport.java) 当前只允许标准端口的 HTTP(S) 域名，连接时检查解析地址，不跟随重定向，不自动重试。连接超时 5 秒，读取超时 10 秒，正文上限 2 MiB。原文只交给内存中的处理器。正式来源若需其他策略须单独评审。
+- [Chrome 采集](src/main/java/com/examtracker/collector/ChromeTransport.java)统一处理所有来源的在线测试、立即采集、定时任务和分页请求。每次实际请求使用 [Playwright Java 和本机 Chrome](src/main/java/com/examtracker/collector/ChromeDocument.java)。同一授权、限频和 2 MiB 正文限制仍然有效，禁止自动跟随重定向和切换客户端。
 - HTTP 429 和临时错误至少等待 24 小时，并遵守更长的 Retry-After。连续三次临时错误、拒绝访问或结构异常会暂停对应正式计划。停用、撤权或草稿测试许可过期后停止分发。仅编辑草稿不影响仍获准的生效配置。
 - 重启时跳过已错过的周期，不补发请求。中断任务保留阶段和原因。STAGING、VALIDATING、PUBLISHING 等后期阶段分别标记待检查批次、待核实本地恢复或待核实事务。B07 对完整且仍获准的本地验证结果做恢复，无法确认完整性的批次隔离。B08 根据已提交的批次处理结果核验发布事务。
 - 解析器仅处理传入内容，写入暂存、校验或发布前应在对应事务内调用 checkpoint.enter 复核许可。在线测试由调度器按原许可回写，解析器不得自行联网或把 HTTP 200 直接当成成功。
@@ -291,6 +291,33 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 ## B10 来源接入核对
 
 本轮沿用 V11。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道。未预选国家或创建采集计划。
+
+### 通过 Chrome 获取考试日程
+
+在运行 Spring Boot 的机器上安装 Google Chrome 稳定版，启动后端的用户需能访问图形桌面。首次构建时 Maven 获取 Playwright Java 及其驱动。升级后重启后端，在「来源与采集 → 维护」查看草稿和生效配置的获取方式。存在对应配置时，调度接口的 `onlineTestMode` 和 `collectionMode` 均为 `CHROME`。原有来源无需重建，旧的浏览器开关已移除。
+
+每次请求启动临时独立窗口，读取网页或 JSON 正文后自动关闭。系统只访问已授权的 HTTP 或 HTTPS 标准端口，检查所有 DNS 结果，并将浏览器连接固定到已校验的公网地址。禁用页面脚本、下载和服务工作线程，不加载外部资源，不读取个人浏览器的 Cookie。浏览器启动超时 12 秒，导航与正文读取总预算 25 秒，单次读取超时 10 秒。依赖 JavaScript 二次请求的日程需另行核实。
+
+Chrome 无法启动时任务会报告 `BROWSER_UNAVAILABLE`。网站返回 401 或 403 时，任务会报告 `ACCESS_DENIED` 并停止。可运行 `./mvnw -Dcollection.browser.test=true -Dtest=ChromeTransportTest test` 验证本机 Chrome 对 HTML、带查询参数的 JSON、重定向和拒绝访问等响应的处理。该测试仅访问本地测试页。
+
+### Goethe-Zertifikat 多地区考次
+
+在「来源与采集」粘贴歌德学院官网的单一等级链接，例如[英国 B1](https://www.goethe.de/ins/gb/en/m/spr/prf/gzb1.cfm)。旧链接若仍为「待核验」且没有采集计划，点击「重新匹配模板」。重新匹配会保留已有计划、草稿及权限状态。匹配成功只生成停用的草稿，不发起请求。
+
+- 先匹配柏林 B1、新加坡等固定网址。其余链接按[官网路径](src/main/java/com/examtracker/datasource/adapter/GoetheExamPage.java)匹配所在国家的 `goethe.zertifikat.<国家小写代码>` 模板。沿用项目已开放的地区，支持 `/ins/国家/语言/…/prf/` 下的 A1 至 C2 等级页面，包括移动版、`ort/城市/` 以及 `gzsd1`、`gzsd2`。请求地址始终取自登记的官网链接。查询参数、PDF 和一般介绍页不会匹配通用模板。
+- [通用解析器](src/main/java/com/examtracker/datasource/adapter/GoetheDates.java)读取 HTML 内的 schema.org JSON-LD。页面须有带总数的 ItemList 和可核验的 EducationEvent，支持内嵌考次或页面内引用。只收录明确标明的成人整场考试。以考试地点的当地日期为准，保留跨日范围及不同考点的同日场次。青少年考试不导入。单项报价、报名区间和余位不能作为考试日期的依据。
+- 在「管理」中打开「样本预览」，用获准的 HTML 样本核对等级、日期、城市和考点。按网页中的名称维护地理字典及当地时区。在线测试仍需启用对应采集范围、完成权限审核，发布和启用计划沿用原流程。
+- 新建停用的采集范围会影响该地区已公开考次的可见性。若尚无对应范围且已有公开考次，系统保留待核验链接，管理员可在「采集管理」中核对和配置范围。
+
+| 诊断码 | 含义和处理 |
+| --- | --- |
+| `BROWSER_UNAVAILABLE` | 后端未能启动 Chrome。检查安装、桌面会话和运行权限。 |
+| `ACCESS_DENIED` | 网站返回 401 或 403。核对允许自动访问的地址和权限。 |
+| `GOETHE_NO_SCHEDULE` | 未找到可核实的成人整场日程。检查动态加载、页面错误或日程格式。此结果不会确认零场考试。 |
+| `UNRESOLVED_LOCATION` | 在线测试已提取日期，但每行都有未匹配的城市或考点。先核对地理字典。 |
+| `STRUCTURE_CHANGED` | 核对样本中的清单数量、考次引用、国家、等级和日期。 |
+
+[英国模拟样本](src/test/java/com/examtracker/GoetheScheduleTest.java)仅验证解析行为。使用独立测试库并设置 `EXAMTRACKER_TEST_DB=true` 后，可用 `./mvnw -Dberlin.sample=/绝对路径/Berlin.html -Dtest=BerlinScheduleTest,GoetheScheduleTest,GoetheDatesTest,SourceIntakeTest test` 回放柏林样本并运行多地区测试。
 
 ### 新加坡候选模板
 

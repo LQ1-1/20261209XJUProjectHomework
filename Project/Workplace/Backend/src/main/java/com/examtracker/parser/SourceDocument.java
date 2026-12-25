@@ -30,7 +30,7 @@ interface SourceDocument {
         if (adapter != null) {
             var doc = (Html) read(Format.HTML,input);
             if (doc.blocked()) return doc;
-            return new Json(ScheduleAdapter.named(adapter).extract(doc.element()));
+            return new Json(ScheduleAdapter.named(adapter).extract(doc.element(), settings));
         }
         var format = settings.format() == Format.ADAPTER
                 ? Format.valueOf(settings.rules().getOrDefault("adapterFormat", "INVALID")) : settings.format();

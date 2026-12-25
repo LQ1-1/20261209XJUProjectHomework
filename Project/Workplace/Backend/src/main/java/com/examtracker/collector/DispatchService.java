@@ -23,18 +23,25 @@ import static org.springframework.http.HttpStatus.*;
 @RequiredArgsConstructor
 class DispatchService {
     private final DispatchMapper db;
+    private final CollectionTransport transport;
     private final SourceService sources;
     private final AdminMapper audit;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
-    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent) {}
+    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent,
+                 CollectionTransport.Mode onlineTestMode, CollectionTransport.Mode collectionMode) {}
 
     @Transactional(readOnly = true)
     public State state(long id) {
         var plan = sources.get(id);
         return new State(db.schedule(id), access(plan.live(), plan.livePermission()),
-                access(plan.draft(), plan.draftPermission()), db.recent(id));
+                access(plan.draft(), plan.draftPermission()), db.recent(id),
+                mode(plan.draft()), mode(plan.live()));
+    }
+
+    private CollectionTransport.Mode mode(Snapshot config) {
+        return config == null ? null : transport.mode();
     }
 
     private Access access(Snapshot snapshot, Permission grant) {

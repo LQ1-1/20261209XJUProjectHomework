@@ -18,12 +18,23 @@ class StagingProcessor implements CollectionProcessor {
 
     @Override
     public Outcome process(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint) {
+        return processWithDetails(taskId, permit, pages, checkpoint).outcome();
+    }
+
+    @Override
+    public Result processWithDetails(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint) {
         var batch = parser.parsePages(permit.countryId(), permit.typeId(), permit.settings(), pages);
         if (permit.purpose() == Purpose.ONLINE_TEST) {
-            if (!batch.rows().isEmpty() && batch.validCount() == 0) return Outcome.FAILED;
+            if (!batch.rows().isEmpty() && batch.validCount() == 0) {
+                if (batch.complete() && batch.rows().stream().allMatch(r ->
+                        r.issues().contains("UNKNOWN_CITY") || r.issues().contains("UNKNOWN_CENTER")))
+                    return new Result(Failure.UNRESOLVED_LOCATION);
+                return new Result(Outcome.FAILED);
+            }
         } else {
             writer.save(taskId, permit, batch, checkpoint);
         }
-        return batch.outcome();
+        if (Failure.GOETHE_NO_SCHEDULE.name().equals(batch.failure())) return new Result(Failure.GOETHE_NO_SCHEDULE);
+        return new Result(batch.outcome());
     }
 }

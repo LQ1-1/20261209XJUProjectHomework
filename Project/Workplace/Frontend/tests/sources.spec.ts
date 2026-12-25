@@ -20,7 +20,7 @@ function plan(): Plan {
     availableTemplate: template, ignoredVersion: null }
 }
 
-async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS', sg?: Template) {
+async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS', candidate?: Template) {
   const writes: { path: string; method: string; body: string | null; token?: string }[] = []
   const access: Access = { lastAttemptAt: stamp, lastSuccessAt: null, lastHttpStatus: 429,
     nextAllowedAt: new Date(Date.now() + 26 * 3600000).toISOString() }
@@ -35,7 +35,10 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS',
     if (path === 'auth/me') return respond({ id: 1, role: 'ADMIN', username: 'editor', version: 1, mustChangePassword: false })
     if (path === 'auth/csrf') return respond({ headerName: 'X-Test', token: 'csrf' })
     if (path.startsWith('admin/exams?')) return respond({ items: [], total: 0 })
-    if (path === 'admin/geography/countries') return respond([sg ? { id: 5, code: 'SG', names: { zh: '新加坡', en: 'Singapore' } } : { id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
+    if (path === 'admin/geography/countries') return respond([candidate?.defaults.countryFilter === 'GB'
+      ? { id: 5, code: 'GB', names: { zh: '英国', en: 'United Kingdom' } }
+      : candidate ? { id: 5, code: 'SG', names: { zh: '新加坡', en: 'Singapore' } }
+        : { id: 5, code: 'DE', names: { zh: '德国', en: 'Germany' } }])
     if (path === 'admin/sources/links') return respond([])
     if (path === 'admin/catalog/supported') return respond({
       types: [{ id: 1, brandId: 8, name: brand === 'IELTS' ? 'IELTS Academic' : 'Goethe-Zertifikat' }],
@@ -45,7 +48,7 @@ async function setup(page: Page, source: Plan, limited = false, brand = 'IELTS',
       { planId: 12, templateId: 'example', currentVersion: 1, availableVersion: 2 },
     ] : [])
     if (path === 'admin/sources/scopes') return respond([scope])
-    if (path === 'admin/sources/templates?countryId=5&typeId=1') return respond([sg ?? template])
+    if (path === 'admin/sources/templates?countryId=5&typeId=1') return respond([candidate ?? template])
     if (path === 'admin/sources?scopeId=3') return respond([source])
     if (path === 'admin/sources/12' && method === 'GET') return respond(source)
     if (path === 'admin/sources/12/dispatch') {
@@ -345,4 +348,100 @@ test('multi-page previews use ordered UTF-8 bytes without sending file names', a
   expect(writes[0]?.path).toBe('admin/sources/12/sample?version=4&pageSizes=' + files.map(f => f.buffer.length).join(','))
   expect(writes[0]?.body).toBe(files.map(f => f.buffer.toString()).join(''))
   await expect(button(page, '发布配置')).toBeDisabled()
+})
+
+const uk = 'https://www.goethe.de/ins/gb/en/m/spr/prf/gzb1.cfm'
+const gb: Template = { id: 'goethe.zertifikat.gb', version: 1, defaults: { ...template.defaults,
+  countryFilter: 'GB', format: 'ADAPTER', requestUrl: '', rules: { ...template.defaults.rules, adapter: 'GOETHE_DATES' } } }
+
+test('the Goethe template follows the official URL without a separate request override', async ({ page }) => {
+  const writes = await setup(page, plan(), false, 'Goethe', gb)
+  await button(page, '添加来源').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('名称', { exact: true }).fill('Goethe GB B1')
+  await dialog.getByRole('combobox', { name: '配置模板' }).selectOption(gb.id)
+  await expect(dialog.getByText(/根据页面内的结构化日程/)).toBeVisible()
+  await expect(dialog.getByLabel('实际请求地址')).toHaveCount(0)
+  const citation = dialog.getByLabel('官方引用地址')
+  await citation.fill(uk.replace('gzb1', 'gzb2'))
+  await expect(dialog.locator('.snapshot')).toContainText('gzb2.cfm')
+  await citation.fill(uk)
+  await expect(dialog.locator('.snapshot')).toContainText(uk)
+  await button(page, '保存草稿').click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(JSON.parse(writes[0]!.body!)).toMatchObject({ sourceUrl: uk,
+    draft: { templateId: gb.id, templateVersion: 1, custom: null } })
+})
+
+test('recheck a waiting UK link without changing another URL in the form', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 })
+  await setup(page, plan(), false, 'Goethe', gb)
+  let matched = false
+  await page.route('**/admin/sources/links', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [{ sourceId: 2,
+      planId: matched ? 12 : null, url: uk, name: null, state: matched ? 'DRAFT' : 'WAITING', updatedAt: stamp }] })
+    expect(route.request().postDataJSON()).toEqual({ url: uk })
+    matched = true
+    return route.fulfill({ json: { sourceId: 2, duplicate: true } })
+  })
+  await page.locator('button.return').click()
+  const next = uk.replace('gzb1', 'gzc1')
+  await page.getByLabel('Goethe 考试日程链接').fill(next)
+  await button(page, '重新匹配模板').click()
+  await expect(page.locator('.link-row')).toContainText('草稿待核验')
+  await expect(page.getByText(/已匹配采集计划/)).toBeVisible()
+  await expect(page.getByLabel('Goethe 考试日程链接')).toHaveValue(next)
+  await expect(button(page, '重新匹配模板')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+})
+
+test('preview distinguishes a missing Goethe schedule from a multi-day record', async ({ page }) => {
+  await setup(page, plan(), false, 'Goethe', gb)
+  let first = true
+  await page.route('**/admin/sources/12/sample?version=4', route => {
+    if (first) {
+      first = false
+      return route.fulfill({ json: { complete: false, failure: 'GOETHE_NO_SCHEDULE', total: 0, valid: 0, rows: [] } })
+    }
+    return route.fulfill({ json: { complete: true, failure: null, total: 1, valid: 1, rows: [
+      { examName: 'Goethe-Zertifikat', levelName: 'B1', examDateStart: '2031-05-04', examDateEnd: '2031-05-05',
+        cityName: 'London', centerName: 'Goethe-Institut London', issues: [] }] } })
+  })
+  await button(page, '样本预览').click()
+  await page.getByLabel('粘贴样本').fill('<div>Loading...</div>')
+  await button(page, '预览样本').click()
+  await expect(page.getByText(/没有可核实的成人整场考试日程/)).toBeVisible()
+  await page.getByLabel('粘贴样本').fill('<html>sample</html>')
+  await button(page, '预览样本').click()
+  await expect(page.getByText('Goethe-Zertifikat · B1 · 2031-05-04 – 2031-05-05 · London · Goethe-Institut London')).toBeVisible()
+})
+
+test('online diagnostics distinguish access, schedule, and location failures', async ({ page }) => {
+  await setup(page, plan(), false, 'Goethe', gb)
+  await page.route('**/admin/sources/12/dispatch', route => route.fulfill({ json: {
+    processorReady: true, state: { schedule: null, onlineTest: null, collection: null,
+      recent: ['ACCESS_DENIED', 'GOETHE_NO_SCHEDULE', 'UNRESOLVED_LOCATION'].map((reason, id) => ({
+        id, purpose: 'ONLINE_TEST', status: 'FAILED', scheduledAt: stamp, finishedAt: stamp, reason,
+      })) },
+  } }))
+  await button(page, '刷新状态').click()
+  await expect(page.getByText(/来源网站拒绝请求/)).toBeVisible()
+  await expect(page.getByText(/没有可核实的成人整场考试日程/)).toBeVisible()
+  await expect(page.getByText(/城市或考点未匹配/)).toBeVisible()
+})
+
+test('dispatch names the Chrome backend and distinguishes an unavailable browser from HTTP denial', async ({ page }) => {
+  await setup(page, plan(), false, 'Goethe', gb)
+  await page.route('**/admin/sources/12/dispatch', route => route.fulfill({ json: {
+    processorReady: true, state: { schedule: null, onlineTest: null, collection: null,
+      onlineTestMode: 'CHROME', collectionMode: 'CHROME',
+      recent: [{ id: 29, purpose: 'ONLINE_TEST', status: 'FAILED', scheduledAt: stamp, finishedAt: stamp,
+        reason: 'BROWSER_UNAVAILABLE' }] },
+  } }))
+  await button(page, '刷新状态').click()
+  await expect(page.getByText(/获取方式为 Playwright/)).toHaveCount(2)
+  await expect(page.getByText(/后端无法启动 Chrome/)).toBeVisible()
+  await expect(page.getByText(/来源网站拒绝请求/)).toHaveCount(0)
+  await button(page, '在线测试').click()
+  await expect(page.getByRole('dialog').getByText(/短暂打开独立窗口/)).toBeVisible()
 })

@@ -192,6 +192,8 @@ const { zone: displayZone } = useDisplayZone()
       :error="error" @save="submit" @close="open(undefined)">
       <strong>{{ editing.sourceUrl }} · v{{ editing.version }}</strong>
       <p>{{ t('src.confirm.' + modal) }}</p>
+      <p v-if="(modal === 'ONLINE_TEST' && dispatch?.state.onlineTestMode === 'CHROME') ||
+          (modal === 'COLLECTION' && dispatch?.state.collectionMode === 'CHROME')">{{ t('src.chromeMode') }}</p>
       <p v-if="['ONLINE_TEST','publish','enable','resume','COLLECTION'].includes(modal)">
         {{ t('src.requestUrl') }} · {{ (modal === 'ONLINE_TEST' || modal === 'publish' ? editing.draft : editing.live)?.settings.requestUrl }}
       </p>

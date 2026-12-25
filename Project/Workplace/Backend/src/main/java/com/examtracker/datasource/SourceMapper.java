@@ -27,6 +27,12 @@ interface SourceMapper extends BaseMapper<SourcePlan> {
         """)
     boolean known(long id);
 
+    @Select("SELECT EXISTS(SELECT 1 FROM source_plan WHERE source_id=#{id})")
+    boolean hasPlan(long id);
+
+    @Select("SELECT EXISTS(SELECT 1 FROM visible_exam WHERE country_id=#{country} AND type_id=#{type})")
+    boolean hasPublicDates(long country, long type);
+
     @Insert("INSERT INTO source_submission(source_id,submitted_by) VALUES(#{source},#{actor})")
     void submit(long source, long actor);
 

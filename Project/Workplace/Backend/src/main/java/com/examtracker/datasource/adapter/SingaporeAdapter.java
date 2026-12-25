@@ -32,7 +32,7 @@ public enum SingaporeAdapter implements ScheduleAdapter {
                 : Set.of("IELTS Academic","IELTS General Training").contains(type));
     }
 
-    public JsonNode extract(Element doc) {
+    public JsonNode extract(Element doc, Settings settings) {
         var rows = this == GOETHE_SG ? goethe(doc) : ielts(doc);
         if (rows.isEmpty()) throw new IllegalArgumentException();
         return JSON.valueToTree(Map.of("items", rows, "count", rows.size()));
