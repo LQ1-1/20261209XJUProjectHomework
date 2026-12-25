@@ -69,7 +69,7 @@ public class ScheduleParser {
     }
 
     public ParsedBatch parsePages(long countryId, long typeId, Settings settings, List<byte[]> pages) {
-        if (pages.isEmpty() || pages.size() > 10 || pages.stream().mapToLong(p -> p.length).sum() > SourceDocument.MAX_BYTES)
+        if (pages.isEmpty() || pages.size() > 10 || pages.stream().mapToLong(p -> p.length).sum() > PagePolicy.MAX_BYTES)
             return rejected("PAGE_LIMIT");
         var target = directory.target(countryId, typeId);
         if (target == null || !target.country().equalsIgnoreCase(settings.countryFilter()))

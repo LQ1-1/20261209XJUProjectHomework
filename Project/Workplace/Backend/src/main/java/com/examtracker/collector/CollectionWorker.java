@@ -118,7 +118,7 @@ class CollectionWorker {
                 String error = response.error();
                 if (error == null) {
                     bytes += response.body().length;
-                    if (bytes > 2 * 1024 * 1024) error = "PAGE_LIMIT";
+                    if (bytes > PagePolicy.MAX_BYTES) error = "PAGE_LIMIT";
                     else pages.add(response.body());
                 }
                 int index = pages.size();
@@ -195,7 +195,7 @@ class CollectionWorker {
         try {
             Outcome outcome = Outcome.FAILED;
             if (error == null) {
-                var result = processor.processWithDetails(task.id(), c.permit(), body.stream().map(byte[]::clone).toList(),
+                var result = processor.process(task.id(), c.permit(), body.stream().map(byte[]::clone).toList(),
                         phase -> service.enter(task, phase.name()));
                 outcome = result.outcome();
                 if (outcome == null || outcome == Outcome.FAILED)

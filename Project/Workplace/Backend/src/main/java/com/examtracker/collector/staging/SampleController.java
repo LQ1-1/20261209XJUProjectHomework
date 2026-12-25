@@ -34,10 +34,9 @@ class SampleController {
     Preview inspect(@PathVariable long id, @RequestParam long version,
                     @RequestParam(required=false) List<Integer> pageSizes, HttpServletRequest request) throws IOException {
         var plan = draft(id, version);
-        int limit = 2 * 1024 * 1024;
-        if (request.getContentLengthLong() > limit) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
-        var bytes = request.getInputStream().readNBytes(limit + 1);
-        if (bytes.length > limit) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
+        if (request.getContentLengthLong() > PagePolicy.MAX_BYTES) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
+        var bytes = request.getInputStream().readNBytes(PagePolicy.MAX_BYTES + 1);
+        if (bytes.length > PagePolicy.MAX_BYTES) throw new ResponseStatusException(PAYLOAD_TOO_LARGE);
         // Raw bytes stay in memory, including multi-page samples. No multipart temporary files.
         List<byte[]> pages = new ArrayList<>();
         if (pageSizes == null) pages.add(bytes);

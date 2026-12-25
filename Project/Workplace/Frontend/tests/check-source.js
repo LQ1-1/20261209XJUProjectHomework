@@ -1,6 +1,5 @@
-//node tests/check-source.js
-
 // 在 Frontend 下运行 node tests/check-source.js，或在命令后追加带引号的网址。
+// 该诊断脚本会执行网页脚本并检查可见文字。后台采集结果以 Spring Boot 在线测试为准。
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { chromium } from '@playwright/test'

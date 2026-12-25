@@ -95,7 +95,7 @@ class GoetheScheduleTest extends SessionFixture {
     private CollectionProcessor.Result online(String html) {
         var permit = new Permit(Purpose.ONLINE_TEST, 1, 1, 1, 1, gb, goethe, 1,
                 GoetheExamPage.settings(URL, "GB"), "test", 1, 1);
-        return processor.processWithDetails(1, permit, List.of(html.getBytes(UTF_8)), phase -> {
+        return processor.process(1, permit, List.of(html.getBytes(UTF_8)), phase -> {
             throw new AssertionError("Online preview cannot stage records");
         });
     }

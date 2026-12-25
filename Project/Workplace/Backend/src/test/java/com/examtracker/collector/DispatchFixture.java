@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "examtracker.collection.enabled=false")
 abstract class DispatchFixture {
     static final Instant START = Instant.parse("2026-12-15T00:00:00Z");
-    static final CollectionProcessor RECORDS = (id, permit, body, checkpoint) -> Outcome.RECORDS;
+    static final CollectionProcessor RECORDS = (id, permit, body, checkpoint) -> new CollectionProcessor.Result(Outcome.RECORDS);
 
     static class TestClock extends Clock {
         volatile Instant time = START;
@@ -33,7 +33,6 @@ abstract class DispatchFixture {
     }
 
     static class Transport implements CollectionTransport {
-        @Override public Mode mode() { return Mode.CHROME; }
         final AtomicInteger calls = new AtomicInteger();
         Response response = new Response(200, null, new byte[]{1});
         Runnable during = () -> {};

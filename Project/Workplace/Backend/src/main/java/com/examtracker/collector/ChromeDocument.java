@@ -19,7 +19,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-import static com.examtracker.collector.CollectionTransport.LIMIT;
+import static com.examtracker.datasource.PagePolicy.MAX_BYTES;
 
 /** One isolated Chrome navigation. No profile, page scripts, follow-up requests or retries. */
 final class ChromeDocument {
@@ -59,13 +59,13 @@ final class ChromeDocument {
     private Response response;
     private IOException problem;
 
-    ChromeDocument(CDPSession session, String url, BooleanSupplier cancelled) {
+    private ChromeDocument(CDPSession session, String url, BooleanSupplier cancelled) {
         this.session = session;
         this.url = url;
         this.cancelled = cancelled;
     }
 
-    Response read(Page page) throws IOException {
+    private Response read(Page page) throws IOException {
         // Intercept both stages, including redirects, before the browser can render any response.
         session.on("Fetch.requestPaused", this::paused);
         session.send("Fetch.enable", new JsonObject(), timeout());
@@ -142,12 +142,12 @@ final class ChromeDocument {
         read.addProperty("handle", stream);
         var body = new ByteArrayOutputStream();
         while (true) {
-            read.addProperty("size", Math.min(65536, LIMIT + 1 - body.size()));
+            read.addProperty("size", Math.min(65536, MAX_BYTES + 1 - body.size()));
             var chunk = session.send("IO.read", read, timeout());
             String data = chunk.get("data").getAsString();
             var bytes = chunk.has("base64Encoded") && chunk.get("base64Encoded").getAsBoolean()
                     ? Base64.getDecoder().decode(data) : data.getBytes(StandardCharsets.UTF_8);
-            if (body.size() + bytes.length > LIMIT) throw new ProtocolException("Response too large");
+            if (body.size() + bytes.length > MAX_BYTES) throw new ProtocolException("Response too large");
             body.writeBytes(bytes);
             if (chunk.get("eof").getAsBoolean()) break;
         }

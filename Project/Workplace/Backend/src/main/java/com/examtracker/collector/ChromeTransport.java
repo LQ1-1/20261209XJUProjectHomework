@@ -15,11 +15,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 @RequiredArgsConstructor
 class ChromeTransport implements CollectionTransport {
+    static final String MODE = "CHROME";
     private final DispatchMapper db;
     private final ConcurrentHashMap<Long, AtomicBoolean> active = new ConcurrentHashMap<>();
-
-    @Override
-    public Mode mode() { return Mode.CHROME; }
 
     @TransactionalEventListener(classes = {PlanChanged.class, ScopeChanged.class})
     public void cancelUnused() {
