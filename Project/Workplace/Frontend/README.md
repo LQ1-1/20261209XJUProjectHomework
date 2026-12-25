@@ -111,6 +111,8 @@ npm run dev -- --host localhost
 
 `npm test` 中的 [rezeption.test.ts](tests/rezeption.test.ts) 覆盖查询快照、筛选/考点链接、5+5 分页与去重、条件摘要、城市分组、失败分类与会话恢复。[rezeption.spec.ts](tests/rezeption.spec.ts) 用隔离接口验证澄清、卡片与加载更多、考点分组、空结果与超范围、超时重试、刷新恢复、语言切换及 375/768 宽度布局。
 
+**AI Rezeption 验收材料**位于 [acceptance/](acceptance/)：[40 条固定中英文用例](acceptance/cases.ts)、[独立验收库固定数据](acceptance/seed.sql)、[纯判定与汇总](acceptance/judge.ts)、[真实浏览器执行器](acceptance/live.ts)。`npm test` 含 [acceptance.test.ts](tests/acceptance.test.ts)，验证用例定义、查询/日期规范化、各类响应断言、首轮单列与预热后 P95/3 秒占比汇总；[AI_REZEPTION_ACCEPTANCE.md](../../doc/AI_REZEPTION_ACCEPTANCE.md) 记录前置数据、运行方式和实测表。**当前为方案 C：真实模型验收未执行，相关字段为阻塞/待实测**；`npm test` 通过不代表真实模型端到端达标。运行真实验收需独立数据库、运行中的后端与本地模型，并按记录第 4 节操作；Windows 未装 Playwright Chromium 时可设 `PLAYWRIGHT_CHANNEL=msedge` 使用本机 Edge。
+
 ## B10 来源接入核对
 
 配合[新版后端](../Backend/README.md#b10-来源接入核对)使用。在“来源与采集”选择 IELTS Academic、IELTS General Training 或 Goethe-Zertifikat 的组合后，可手动打开对应品牌的考点目录。页面不会自动请求目录或将其填入来源。草稿的“考试名称解析”默认精确匹配，核实日程列的实际内容后再选品牌规则。

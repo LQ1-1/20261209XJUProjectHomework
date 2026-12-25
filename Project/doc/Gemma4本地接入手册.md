@@ -17,7 +17,7 @@
 
 > **从旧配置迁移**　删除 IDEA 或终端中旧的 REZEPTION_ENDPOINT 设置。旧的 8081 端口和 OpenAI 兼容路径已停用。新配置使用 Ollama 根地址 `http://127.0.0.1:11434`，Spring AI 自动追加 `/api/chat`。请勿把 `/api/chat` 或 `/v1` 写进根地址。旧的 REZEPTION_MODEL 会继续生效，需检查是否留有 gemma-4 旧别名。
 >
-> 当前工作区里开发者 B 的页面和验收脚本仍未提交。单独检出只有后端的提交时不会包含这些文件。切换分支或迁移到另一台 Mac 前请保留未跟踪文件。
+> 开发者 B 的页面与验收材料已随 `LDY` 分支交付（`acceptance/` 与 `tests/acceptance.test.ts`）；合并到 `main` 前，单独检出只有后端的提交不会包含这些文件。切换分支或迁移到另一台 Mac 前请确认分支与工作区状态。
 
 <a id="prepare"></a>
 ## 1. 安装并启动 Ollama
@@ -388,9 +388,12 @@ grep 'rezeption id=' logs/application.log | tail -20
 
 成功请求可用响应头 X-Request-Id、失败请求可用响应体 requestId 对照日志。不要分享 Cookie、CSRF 令牌、数据库密码或包含真实对话的完整网络抓包。页面会在标签页的 sessionStorage 保存会话，使用公用设备后点击「新对话」。
 
-**正式验收**　当前工作区含开发者 B 的 [40 条中英文用例](../Workplace/Frontend/acceptance/cases.ts)和[真实测试执行器](../Workplace/Frontend/acceptance/live.ts)。先按[验收记录](AI_REZEPTION_ACCEPTANCE.md)准备独立数据、时钟和目录，特别是上海雅思、同名城市及覆盖相对日期的场次。否则把缺少前置数据的用例标为阻塞。终端 D 使用 Node 24、前端依赖和本机 Chrome 运行以下命令。
+**正式验收**　工作区含[40 条中英文固定用例](../Workplace/Frontend/acceptance/cases.ts)、[固定验收数据](../Workplace/Frontend/acceptance/seed.sql)、[纯判定与汇总](../Workplace/Frontend/acceptance/judge.ts)、[真实浏览器执行器](../Workplace/Frontend/acceptance/live.ts)和[验收记录](AI_REZEPTION_ACCEPTANCE.md)。**当前状态为方案 C：用例、执行器和记录模板已交付，真实模型与浏览器验收尚未执行，记录中的实测栏均为“阻塞（待实测）”；下列数字不能由测试桩或本次交付推断。**
+
+准备独立验收库（不要对生产库或共享联调库执行，脚本会清空并重建样例业务数据），在后端连接该库并启动后端、Ollama 与 Vite 后，再运行执行器：
 
 ```zsh
+mysql --default-character-set=utf8mb4 -u root -p examtracker_acceptance < acceptance/seed.sql
 cd "$ROOT/Project/Workplace/Frontend"
 REPORT="$(mktemp -t rezeption-live)"
 node --experimental-strip-types acceptance/live.ts http://127.0.0.1:5173 > "$REPORT"
@@ -398,16 +401,20 @@ printf '记录文件 %s\n' "$REPORT"
 tail -1 "$REPORT"
 ```
 
-执行器按轮记录，首轮单列。若之前已经预热，首轮不能作为真实冷启动成绩。失败轮数不能直接换算成失败用例数。人工检查每条用例的追问、ID、起止日期、卡片和文案。设计目标是 40 条至少 38 条通过，必问和日期类型全部通过，预热后至少 95% 请求在 3 秒内显示结果。浏览器 10 秒进入超时流程。
+macOS 已安装 Chrome 时默认使用 `chrome` 通道；未安装 Playwright Chromium 的 Windows 环境可先安装 Edge 并设置 `PLAYWRIGHT_CHANNEL=msedge`。执行器会先核对独立库中的场次数量、目录与考点；数据不符、接口不可达或浏览器无法启动时，全部用例记为阻塞并退出 `2`。没有真实模型时返回的 `503 AI_UNAVAILABLE` 也记为阻塞，不记为失败或通过。`seed.sql` 的相对日期按执行时的北京时间生成，跨月或换日运行后要重新核对记录中写明的日期映射。
 
-| 每次更换模型或参数后记录 | 实测值 |
+执行器按轮记录，首轮单列；每条用例开始前会清空会话存储并刷新页面。失败轮数不能直接换算成失败用例数。页面与接口都核对后才计为通过。人工检查每条用例的追问、ID、起止日期、卡片和文案。设计目标是 40 条至少 38 条通过，必问和日期类型全部通过，预热后至少 95% 请求在 3 秒内显示结果。浏览器 10 秒进入超时流程。
+
+| 每次更换模型或参数后记录 | 当前值 |
 |---|---|
-| 模型完整名称、量化、文件版本 | 待填 |
-| Mac 芯片、内存、运行时与版本 | 待填 |
-| 上下文、并发、超时、是否关闭思考 | 待填 |
-| 加载时间、首轮耗时、预热方式 | 待填 |
-| 预热后 P95、3 秒内请求占比 | 待填 |
-| 中文与英文通过数、失败编号和阻塞原因 | 待填 |
+| 模型完整名称、量化、文件版本 | 待实测（方案 C 未运行） |
+| Mac 芯片、内存、运行时与版本 | 待实测 |
+| 上下文、并发、超时、是否关闭思考 | 代码默认：超时 8000ms、并发 2、关闭思考；待实测填写实际值 |
+| 加载时间、首轮耗时、预热方式 | 待实测（首轮由执行器单列） |
+| 预热后 P95、3 秒内请求占比 | 待实测（至少 20 个预热后样本才判定） |
+| 中文与英文通过数、失败编号和阻塞原因 | 待实测（记录模板见验收记录第 5 节） |
+
+完整流程、固定 ID、判定规则以及范围边界（上海雅思不在当前生产范围）见[验收记录](AI_REZEPTION_ACCEPTANCE.md)。
 
 ### 7.1 下次启动与关闭
 
