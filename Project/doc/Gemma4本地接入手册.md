@@ -179,6 +179,7 @@ prompt = textwrap.dedent(src.read_text(encoding='utf-8').split('PROMPT = """',1)
 fields = {k: {'type':'string'} for k in 'action exam level country city center dateKind period language'.split()}
 fields['action']['enum'] = ['EXAMS','CENTERS','FOLLOW','RESET','OUT_OF_SCOPE']
 fields['dateKind']['enum'] = ['EXAM','REGISTRATION','AMBIGUOUS','CLEAR','KEEP']
+fields['language']['enum'] = ['', 'zh-CN', 'en']
 schema = dict(type='object',properties=fields,required=list(fields),additionalProperties=False)
 body = dict(model=os.environ['REZEPTION_MODEL'],stream=False,think=False,
     messages=[dict(role='system',content=prompt+'\nPending field: '),

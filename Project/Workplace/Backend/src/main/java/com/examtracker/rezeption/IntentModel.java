@@ -6,7 +6,15 @@ public interface IntentModel {
     record Intent(Action action, String exam, String level, String country, String city, String center,
                   DateKind dateKind, String period, String language) {}
 
-    Intent extract(String message, String pending);
+    record Exchange(String question, String answer) {}
+
+    record Turn(String message, String pending, String locale, Exchange previous,
+                boolean activeSearch, java.time.ZonedDateTime now, long startNanos) {}
+
+    boolean isChat(Turn turn);
+    String chat(Turn turn);
+
+    Intent extract(Turn turn);
 
     class Failure extends RuntimeException {
         final int status;
