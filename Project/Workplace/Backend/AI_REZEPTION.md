@@ -14,9 +14,27 @@ export REZEPTION_MODEL=gemma4-local
 
 [模型适配器](src/main/java/com/examtracker/rezeption/LocalIntentModel.java) 使用 Spring AI 2.0.4 的 ChatClient 和 OllamaChatModel，禁用模型自动拉取、自动重试和思考输出。原生 format 字段携带 Intent 的 JSON Schema。后端继续校验九个字段，公开对话响应和卡片契约保持原样。只使用可信本机服务，不要开启完整提示词或响应内容日志。
 
-默认并发上限 REZEPTION_CONCURRENCY=2，输入上限 REZEPTION_MAX_LENGTH=500，推理预算 REZEPTION_TIMEOUT_MS=8000，最长可配置为 9000 毫秒。temperature=0，num_predict=256。先推理再开启只读事务，数据库查询事务预算 2 秒。客户端按 10 秒超时。取消 HTTP 请求后是否立即停止推理由运行时决定。
+默认并发上限 REZEPTION_CONCURRENCY=2，输入上限 REZEPTION_MAX_LENGTH=500，推理预算 REZEPTION_TIMEOUT_MS=8000，最长可配置为 9000 毫秒。考试条件抽取使用 temperature=0 和 num_predict=256。先推理再开启只读事务，数据库查询事务预算 2 秒。客户端按 10 秒超时。取消 HTTP 请求后是否立即停止推理由运行时决定。
 
 开发时通过 Vite 同源代理访问 /ai-rezeption。生产使用 HTTPS。匿名客户端先 GET /api/v1/auth/csrf，保留会话 Cookie，按返回的 headerName 和 token 发送 POST /api/v1/public/ai-rezeption/turns。管理员维护路径和字段见[接口约定](../../doc/AI_REZEPTION_API.md)。未启动模型时普通筛选页仍可独立工作。
+
+## 普通问答与考试查询
+
+- “今年是那一年”“今天几号”“现在几点”及常用英文问法由后端时钟直接回答，使用请求中的浏览器时区。只有整句符合时间问法时才直接回复，考试日期筛选仍走查询流程。
+- 明确的考试查询和选项走原有目录校验与只读数据库查询。其余问题先由本机模型判断用途，结合是否已有查询、待补条件及上一轮是否为闲聊进行分类。分类与后续回答共用一次推理预算。
+- 普通知识、解释和闲聊由本机模型生成，使用当前本地时间，没有联网检索能力。不会把闲聊内容当成考试场次数据。
+
+闲聊响应的 `kind` 为 `CHAT`，`message` 为纯文本，`context` 沿用之前的查询条件。前端只在紧接闲聊的请求中附带上一轮 `previousChat`，其中 `question` 和 `answer` 分别为上轮问题与回复。查场次时不向模型传递闲聊记录。
+
+## 本地模型回归测试
+
+在等待等级或日期选择时，后端直接处理明确的选项，例如 B1、考试日期和报名开始日期。其他输入仍由本地模型抽取，后端校验字段、核对日期含义并通过公开目录解析地点。未提及日期的查询不会因为模型默认返回 TODAY 而只显示当天场次。
+
+[LocalGemmaTurnTest](src/test/java/com/examtracker/LocalGemmaTurnTest.java) 使用真实 Ollama、Spring MVC 和 MySQL 验证等级追问、考试日期、报名开放日期及歧义澄清。先按后端 README 配置独立测试库和管理员变量，确认 Ollama 已加载本地模型。在后端目录执行以下命令。测试会在测试库应用迁移，样例场次随测试事务回滚。
+
+```sh
+EXAMTRACKER_TEST_DB=true EXAMTRACKER_TEST_OLLAMA=true ./mvnw -o -Dtest=LocalGemmaTurnTest test
+```
 
 ## 联调样例
 

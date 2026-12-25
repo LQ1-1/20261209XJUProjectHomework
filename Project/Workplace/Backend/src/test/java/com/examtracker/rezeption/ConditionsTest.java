@@ -49,6 +49,19 @@ class ConditionsTest {
     }
 
     @Test
+    void misplacedCityStillRequiresAnUnambiguousDirectoryMatch() {
+        var c = new Conditions(catalog,geo,Locale.ENGLISH,null);
+        c.merge(new Intent(Action.EXAMS,"IELTS","","Berlin","","",DateKind.KEEP,"",""),"Berlin",today);
+        assertThat(c.missingPlace).isEqualTo(Field.CITY);
+        assertThat(c.places).hasSize(2);
+        c.merge(new Intent(Action.FOLLOW,"","","BER","","",DateKind.KEEP,"",""),"BER",today);
+        assertThat(c.query().cityIds()).containsExactly(3L);
+        assertThat(c.query().countryIds()).containsExactly(1L);
+        c.merge(new Intent(Action.FOLLOW,"","","Unknown","","",DateKind.KEEP,"",""),"Unknown",today);
+        assertThat(c.missingPlace).isEqualTo(Field.PLACE);
+    }
+
+    @Test
     void datesAndInvalidContext() {
         assertThat(Dates.parse("NEXT_WEEK",today).to()).isEqualTo("2028-02-06");
         assertThat(Dates.parse("NEXT_MONTH",today).to()).isEqualTo("2028-02-29");

@@ -101,7 +101,7 @@ final class Conditions {
             if (type != null && type.levelIds().isEmpty()) throw new IllegalArgumentException();
         }
         location(i,message);
-        dates(i,today,message);
+        dates(i,today);
         pending = null;
     }
 
@@ -117,6 +117,10 @@ final class Conditions {
             }
             if (!Objects.equals(previous,type)) level = null;
         }
+    }
+
+    private static boolean matchesCity(String input, FilterCity city) {
+        return matches(input,city.names()) || city.aliases().stream().anyMatch(input::equalsIgnoreCase);
     }
 
     private String cityLabel(FilterCity c) {
@@ -156,11 +160,18 @@ final class Conditions {
         if (!region.isEmpty()) {
             country = geo.countries().stream().filter(c -> region.equalsIgnoreCase(c.code()) || matches(region,c.names()))
                     .findFirst().orElse(null);
-            if (country == null) { missingPlace = Field.PLACE; return; }
+            if (country == null) {
+                // A city can land in the model's country slot. Keep normal ambiguity checks below.
+                if (!town.isEmpty() || !site.isEmpty() || geo.cities().stream().noneMatch(c -> matchesCity(region,c))) {
+                    missingPlace = Field.PLACE;
+                    return;
+                }
+            }
         }
-        if (!town.isEmpty() || pending == Field.CITY && region.isEmpty() && site.isEmpty()) {
+        String cityName = country == null && !region.isEmpty() ? region : town;
+        if (!cityName.isEmpty() || pending == Field.CITY && region.isEmpty() && site.isEmpty()) {
             var cities = geo.cities().stream().filter(c -> country == null || country.id() == c.countryId())
-                    .filter(c -> matches(town,c.names()) || c.aliases().stream().anyMatch(town::equalsIgnoreCase)
+                    .filter(c -> matchesCity(cityName,c)
                             || message.equals(cityLabel(c))).toList();
             if (cities.size() > 1 && country == null && oldCountry != null) {
                 var local = cities.stream().filter(c -> c.countryId() == oldCountry.id()).toList();
@@ -197,12 +208,8 @@ final class Conditions {
 
     private String siteLabel(FilterCenter c) { return c.name() + " · " + cityLabel(parent(c)); }
 
-    private void dates(Intent i, LocalDate today, String message) {
+    private void dates(Intent i, LocalDate today) {
         DateKind kind = i.dateKind();
-        if (pending == Field.DATE) {
-            if (message.equals("考试日期") || message.equals("Exam dates")) kind = DateKind.EXAM;
-            if (message.equals("报名开始日期") || message.equals("Registration opening dates")) kind = DateKind.REGISTRATION;
-        }
         if (kind == DateKind.CLEAR) {
             examDates = registrationDates = unresolved = null;
             return;

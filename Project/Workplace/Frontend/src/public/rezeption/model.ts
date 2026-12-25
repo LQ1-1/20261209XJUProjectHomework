@@ -55,7 +55,7 @@ export interface CenterItem {
   evidence: Evidence
 }
 
-export type TurnKind = 'CLARIFY' | 'EXAMS' | 'CENTERS' | 'EMPTY' | 'OUT_OF_SCOPE' | 'RESET'
+export type TurnKind = 'CHAT' | 'CLARIFY' | 'EXAMS' | 'CENTERS' | 'EMPTY' | 'OUT_OF_SCOPE' | 'RESET'
 
 export interface TurnResponse {
   kind: TurnKind
@@ -72,6 +72,7 @@ export interface TurnResponse {
 }
 
 export interface RezeptionRequest {
+  previousChat?: { question: string; answer: string }
   message: string
   uiLocale: 'zh-CN' | 'en'
   timeZone: string

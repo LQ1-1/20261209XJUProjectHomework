@@ -70,6 +70,13 @@ export function useRezeption() {
     const payload: RezeptionRequest = {
       message: text, uiLocale, timeZone: browserTimeZone(), context: userContext,
     }
+    // Only send the immediately preceding casual exchange, never search results or later retries.
+    const index = messages.value.indexOf(target)
+    const prior = messages.value[index - 2]?.response
+    const question = messages.value[index - 3]
+    if (prior?.kind === 'CHAT' && question?.role === 'user') {
+      payload.previousChat = { question: question.text, answer: prior.message }
+    }
     try {
       const response = await postTurn(payload, signal)
       if (currentEpoch !== epoch || signal.aborted) return
