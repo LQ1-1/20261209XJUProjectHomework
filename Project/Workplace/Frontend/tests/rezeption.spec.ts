@@ -224,7 +224,7 @@ test('empty suggestion, out of scope and reset flows keep the conversation usabl
     .toHaveAttribute('href', '/?typeIds=1&levelIds=7&countryIds=5&examFrom=2027-03-01&examTo=2027-03-31')
   await page.getByRole('button', { name: /移除日期限制/ }).click()
   await expect(page.getByText('此信息不在收录范围内。')).toBeVisible()
-  await expect(page.getByText('下个月德国 Goethe B1')).toBeVisible()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('下个月德国 Goethe B1')).toBeVisible()
   expect(turns).toHaveLength(2)
   expect(turns[1]?.body).toMatchObject({ message: '移除日期限制' })
   // 新对话清空消息与 sessionStorage。
@@ -247,12 +247,12 @@ test('timeout keeps the question, retries without duplicating it, and links to t
   await page.getByRole('button', { name: '发送' }).click()
   await expect(page.getByRole('alert')).toContainText('助手响应超时')
   await expect(page.getByText('请求编号：req-timeout-1')).toBeVisible()
-  await expect(page.getByText('德国的 Goethe')).toHaveCount(1)
+  await expect(page.getByRole('log', { name: '对话' }).getByText('德国的 Goethe')).toHaveCount(1)
   // 首轮没有已确认条件，筛选入口回到首页。
   await expect(page.getByRole('link', { name: '使用筛选查询' }).first()).toHaveAttribute('href', '/')
   await page.getByRole('button', { name: '重试' }).click()
   await expect(page.getByText('请选择考试等级。')).toBeVisible()
-  await expect(page.getByText('德国的 Goethe')).toHaveCount(1)
+  await expect(page.getByRole('log', { name: '对话' }).getByText('德国的 Goethe')).toHaveCount(1)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(turns).toHaveLength(2)
   expect(turns[1]?.body).toMatchObject({ message: '德国的 Goethe', context: null })
@@ -277,14 +277,14 @@ test('session restores after reload, language switch keeps messages and preferen
   await page.getByRole('button', { name: '发送' }).click()
   await expect(page.getByText('请选择考试等级。')).toBeVisible()
   await page.reload()
-  await expect(page.getByText('德国的 Goethe')).toBeVisible()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('德国的 Goethe')).toBeVisible()
   await expect(page.getByText('请选择考试等级。')).toBeVisible()
   await expect(page.getByRole('button', { name: 'B1', exact: true })).toBeVisible()
   expect(turns).toHaveLength(1)
   // 切换英文：消息保留、界面文案与示例切换。
   await page.getByLabel('语言', { exact: true }).selectOption('en')
   await expect(page.getByRole('heading', { name: 'AI Rezeption' })).toBeVisible()
-  await expect(page.getByText('德国的 Goethe')).toBeVisible()
+  await expect(page.getByRole('log', { name: 'Conversation' }).getByText('德国的 Goethe')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('examtracker.locale'))).toBe('en')
   // 新对话后仍可继续提问。
@@ -349,3 +349,172 @@ for (const width of [375, 1280]) {
     expect(turns[3]?.body.context).toEqual(clarify.context)
   })
 }
+
+function examReply(total = 12) {
+  return {
+    kind: 'EXAMS', message: '符合条件的场次如下。', query, total, page: 1, size: 10,
+    items: Array.from({ length: Math.min(total, 10) }, (_, i) => card(i + 1)),
+    context: { query, goal: 'EXAMS', pending: null },
+  }
+}
+
+test('history sidebar keeps conversations, switches context, and survives reload', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 960 })
+  const { turns } = await setup(page, {
+    turns: [clarify, examReply(3), examReply(3)],
+    pages: {},
+  })
+  const history = page.getByRole('complementary', { name: '历史对话' })
+  const input = page.getByLabel('你的问题')
+  await expect(history).toBeVisible()
+  await expect(history.getByText('还没有历史对话')).toBeVisible()
+
+  // 第一段对话：澄清与追问。
+  await input.fill('德国的 Goethe')
+  await page.getByRole('button', { name: '发送' }).click()
+  const firstEntry = history.getByRole('button', { name: '打开对话：德国的 Goethe' })
+  await expect(firstEntry).toBeVisible()
+  await expect(firstEntry).toContainText('当前')
+  await expect(history.getByText('1 条对话')).toBeVisible()
+
+  // 新对话保留旧记录，且第一条消息不带旧上下文。
+  await page.getByRole('button', { name: '新对话' }).click()
+  await expect(page.getByRole('log', { name: '对话' }).locator('.turn')).toHaveCount(0)
+  await expect(history.getByRole('button', { name: '打开对话：德国的 Goethe' })).toBeVisible()
+  await input.fill('Goethe B1 in Germany')
+  await page.getByRole('button', { name: '发送' }).click()
+  await expect(page.getByText('查到 3 场')).toBeVisible()
+  await expect(history.getByRole('button', { name: '打开对话：Goethe B1 in Germany' })).toBeVisible()
+  // 新对话首轮 window 无 context；第二段对话记录以首条提问命名。
+  expect(turns[1]?.body).toMatchObject({ message: 'Goethe B1 in Germany', context: null })
+
+  // 打开第一段对话：恢复消息与选项，当前编号随之切换。
+  await history.getByRole('button', { name: '打开对话：德国的 Goethe' }).click()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('德国的 Goethe')).toBeVisible()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('请选择考试等级。')).toBeVisible()
+  await expect(history.getByRole('button', { name: '打开对话：德国的 Goethe' })).toContainText('当前')
+  await expect(history.getByRole('button', { name: '打开对话：Goethe B1 in Germany' })).not.toContainText('当前')
+
+  // 继续旧对话：请求必须带上该对话原先确认的 context。
+  await page.getByRole('button', { name: 'B1', exact: true }).click()
+  await expect(page.getByText('查到 3 场')).toBeVisible()
+  expect(turns).toHaveLength(3)
+  expect(turns[2]?.body).toMatchObject({ message: 'B1', context: clarify.context })
+  // 更新后的对话移到最前，且标题仍为第一条提问。
+  await expect(history.locator('.history-item').first()).toContainText('德国的 Goethe')
+
+  // 刷新后恢复当前对话与两条历史记录（当前对话保持选中）。
+  await page.reload()
+  await expect(history.locator('.history-item')).toHaveCount(2)
+  await expect(history.locator('.history-item').first()).toContainText('德国的 Goethe')
+  await expect(history.locator('.history-item').first()).toContainText('当前')
+  await expect(page.getByRole('log', { name: '对话' }).getByText('德国的 Goethe')).toBeVisible()
+  await expect(page.getByText('查到 3 场')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('history.png') })
+})
+
+test('history search, deletion and clear keep the current conversation usable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 960 })
+  const scripted = [
+    clarify,
+    { kind: 'CHAT', message: '柏林有考点。', context: clarify.context },
+    { kind: 'CHAT', message: '伦敦有考点。', context: clarify.context },
+    { kind: 'CHAT', message: '清空后的追问回复。', context: clarify.context },
+  ]
+  const { turns } = await setup(page, { turns: scripted })
+  const history = page.getByRole('complementary', { name: '历史对话' })
+  const input = page.getByLabel('你的问题')
+
+  async function chat(question: string, newFirst = false) {
+    if (newFirst) await page.getByRole('button', { name: '新对话' }).click()
+    await input.fill(question)
+    await page.getByRole('button', { name: '发送' }).click()
+    await expect(page.locator('.assistant .bubble').last()).not.toHaveText('正在思考…')
+  }
+
+  await chat('德国的 Goethe')
+  await chat('柏林有哪些考点', true)
+  await chat('伦敦有哪些考点', true)
+  await expect(history.locator('.history-item')).toHaveCount(3)
+  await expect(history.locator('.history-item').first()).toContainText('伦敦有哪些考点')
+
+  // 搜索按标题与对话文字过滤；无结果时显示空状态。
+  const search = history.getByRole('searchbox', { name: '搜索历史对话' })
+  await search.fill('柏林')
+  await expect(history.locator('.history-item')).toHaveCount(1)
+  await expect(history.locator('.history-item')).toContainText('柏林有哪些考点')
+  await search.fill('不存在的对话')
+  await expect(history.getByText('没有匹配的对话')).toBeVisible()
+  await history.getByRole('button', { name: '清除搜索' }).click()
+  await expect(history.locator('.history-item')).toHaveCount(3)
+
+  // 删除非当前对话需要二次确认。
+  const berlin = history.locator('.history-item').filter({ hasText: '柏林有哪些考点' })
+  await berlin.getByRole('button', { name: '删除对话：柏林有哪些考点' }).click()
+  await expect(berlin.getByRole('button', { name: '确认删除' })).toBeVisible()
+  await berlin.getByRole('button', { name: '取消' }).click()
+  await expect(history.locator('.history-item')).toHaveCount(3)
+  await berlin.getByRole('button', { name: '删除对话：柏林有哪些考点' }).click()
+  await berlin.getByRole('button', { name: '确认删除' }).click()
+  await expect(history.locator('.history-item')).toHaveCount(2)
+  // 当前对话（伦敦）不受影响。
+  await expect(page.locator('.assistant .bubble').last()).toHaveText('伦敦有考点。')
+
+  // 清空全部历史需要二次确认；当前对话保留在页面上。
+  await history.getByRole('button', { name: '清空历史' }).click()
+  await history.getByRole('button', { name: '再次点击清空全部历史' }).click()
+  await expect(history.locator('.history-item')).toHaveCount(0)
+  await expect(history.getByText('还没有历史对话')).toBeVisible()
+  await expect(page.locator('.user .bubble').last()).toHaveText('伦敦有哪些考点')
+  await expect(page.getByRole('log', { name: '对话' }).getByText('伦敦有考点。')).toBeVisible()
+
+  // 清空后刷新：历史仍为空，当前对话继续保留且不自动重新归档。
+  await page.reload()
+  await expect(history.getByText('还没有历史对话')).toBeVisible()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('伦敦有考点。')).toBeVisible()
+
+  // 继续提问才把当前对话重新归档，标题仍取第一条提问。
+  await input.fill('还有吗')
+  await page.getByRole('button', { name: '发送' }).click()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('清空后的追问回复。')).toBeVisible()
+  await expect(history.locator('.history-item')).toHaveCount(1)
+  await expect(history.locator('.history-item')).toContainText('伦敦有哪些考点')
+  expect(turns).toHaveLength(4)
+})
+
+test('narrow screens open history in a drawer without squeezing the conversation', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 820 })
+  const { turns } = await setup(page, { turns: [clarify, examReply(3)] })
+  const input = page.getByLabel('你的问题')
+  const history = page.getByRole('complementary', { name: '历史对话' })
+  // 窄屏默认收起，保留输入区与消息宽度。
+  await expect(history).toHaveCount(0)
+  await input.fill('德国的 Goethe')
+  await page.getByRole('button', { name: '发送' }).click()
+  await expect(page.getByRole('log', { name: '对话' }).getByText('请选择考试等级。')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+
+  // 打开抽屉：条目可见、无横向溢出、输入区仍可操作。
+  await page.getByRole('button', { name: '查看历史对话' }).click()
+  await expect(history).toBeVisible()
+  await expect(history.locator('.history-item')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.screenshot({ path: info.outputPath('history-mobile.png') })
+
+  // 关闭按钮收起抽屉后，输入区恢复可操作。
+  await history.getByRole('button', { name: '关闭历史侧栏' }).click()
+  await expect(history).toHaveCount(0)
+  await input.fill('B1')
+  await page.getByRole('button', { name: '发送' }).click()
+  await expect(page.getByText('查到 3 场')).toBeVisible()
+  expect(turns).toHaveLength(2)
+
+  // 再次打开并选择条目后自动收起抽屉；Escape 同样能关闭。
+  await page.getByRole('button', { name: '查看历史对话' }).click()
+  await history.getByRole('button', { name: '打开对话：德国的 Goethe' }).click()
+  await expect(history).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话' }).getByText('请选择考试等级。')).toBeVisible()
+  await page.getByRole('button', { name: '查看历史对话' }).click()
+  await page.keyboard.press('Escape')
+  await expect(history).toHaveCount(0)
+})

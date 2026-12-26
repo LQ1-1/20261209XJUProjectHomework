@@ -231,51 +231,85 @@ export interface StoredMessage {
 }
 
 const STORAGE_KEY = 'examtracker.rezeption'
+export const HISTORY_KEY = 'examtracker.rezeption.history'
+export const HISTORY_VERSION = 1
+export const HISTORY_LIMIT = 50
+export const HISTORY_TITLE_LENGTH = 80
 
-/** 标签页会话存储；不可用或内容损坏时退回空会话。 */
-export function loadSession(storage: Storage | undefined): StoredMessage[] {
-  try {
-    const raw = storage?.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as { version?: number; messages?: StoredMessage[] }
-    if (parsed?.version !== 1 || !Array.isArray(parsed.messages)) return []
-    const restored: StoredMessage[] = []
-    let lastUserText = ''
-    for (const item of parsed.messages) {
-      if (!item || (item.role !== 'user' && item.role !== 'assistant')) continue
-      if (item.role === 'user') {
-        lastUserText = typeof item.text === 'string' ? item.text : ''
-        restored.push({ role: 'user', text: lastUserText, context: item.context ?? null })
-        continue
-      }
-      if (!item.response && !item.failed && !item.text) {
-        // 上一轮请求在刷新或离开页面时被中断：保留提问并给出重试入口。
-        restored.push({
-          role: 'assistant', text: '',
-          failed: { kind: 'unknown', status: 0, code: 'INTERRUPTED', retryText: lastUserText },
-        })
-        continue
-      }
-      restored.push({ ...item, loadingMore: false, moreError: '' })
+/** 把一组持久化消息恢复为可渲染状态，补齐被中断的最后一轮。 */
+export function recoverMessages(rawMessages: unknown[]): StoredMessage[] {
+  const restored: StoredMessage[] = []
+  let lastUserText = ''
+  for (const raw of rawMessages) {
+    if (!raw || typeof raw !== 'object') continue
+    const item = raw as Partial<StoredMessage>
+    if (item.role !== 'user' && item.role !== 'assistant') continue
+    if (item.role === 'user') {
+      lastUserText = typeof item.text === 'string' ? item.text : ''
+      restored.push({ role: 'user', text: lastUserText, context: item.context ?? null })
+      continue
     }
-    // 会话以用户消息结尾（请求在写入助手占位前被中断）：补一个可重试的失败占位。
-    if (restored.at(-1)?.role === 'user') {
+    if (!item.response && !item.failed && !item.text) {
+      // 上一轮请求在刷新、关闭页面或切换会话时被中断：保留提问并给出重试入口。
       restored.push({
         role: 'assistant', text: '',
-        failed: { kind: 'unknown', status: 0, code: 'INTERRUPTED', retryText: restored.at(-1)?.text ?? '' },
+        failed: { kind: 'unknown', status: 0, code: 'INTERRUPTED', retryText: lastUserText },
       })
+      continue
     }
-    return restored
+    const restoredItem: StoredMessage = { ...item, role: 'assistant', text: item.text ?? '', loadingMore: false, moreError: '' }
+    // 非加载中的普通消息不保留多余字段，保证历史快照与恢复后的对象一致。
+    if (!restoredItem.loadingMore) delete restoredItem.loadingMore
+    if (!restoredItem.moreError) delete restoredItem.moreError
+    restored.push(restoredItem)
+  }
+  // 会话以用户消息结尾（请求在写入助手占位前被中断）：补一个可重试的失败占位。
+  if (restored.at(-1)?.role === 'user') {
+    restored.push({
+      role: 'assistant', text: '',
+      failed: { kind: 'unknown', status: 0, code: 'INTERRUPTED', retryText: restored.at(-1)?.text ?? '' },
+    })
+  }
+  return restored
+}
+
+export interface SessionState {
+  id: string | null
+  messages: StoredMessage[]
+  /** 旧版会话（没有历史编号）在加载时补入历史；清空历史后的当前对话不应被当作旧会话重新归档。 */
+  legacy: boolean
+}
+
+/** 读取当前标签页的会话与其历史记录编号（兼容没有 id 的旧会话）。 */
+export function loadSessionState(storage: Storage | undefined): SessionState {
+  try {
+    const raw = storage?.getItem(STORAGE_KEY)
+    if (!raw) return { id: null, messages: [], legacy: false }
+    const parsed = JSON.parse(raw) as { version?: number; id?: unknown; messages?: unknown }
+    if ((parsed?.version !== 1 && parsed?.version !== 2) || !Array.isArray(parsed.messages)) {
+      return { id: null, messages: [], legacy: false }
+    }
+    const id = typeof parsed.id === 'string' && parsed.id ? parsed.id : null
+    return {
+      id,
+      messages: recoverMessages(parsed.messages),
+      legacy: parsed.version === 1 && !id,
+    }
   } catch {
-    return []
+    return { id: null, messages: [], legacy: false }
   }
 }
 
-export function saveSession(storage: Storage | undefined, messages: StoredMessage[]) {
+/** 标签页会话存储；不可用或内容损坏时退回空会话。 */
+export function loadSession(storage: Storage | undefined): StoredMessage[] {
+  return loadSessionState(storage).messages
+}
+
+export function saveSession(storage: Storage | undefined, messages: StoredMessage[], id?: string | null) {
   try {
     // 空会话不写入存储：新对话后保持标签页干净，刷新也不会恢复旧消息。
     if (!messages.length) storage?.removeItem(STORAGE_KEY)
-    else storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 1, messages }))
+    else storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 2, ...(id ? { id } : {}), messages }))
   } catch {
     // 存储不可用（隐私模式、配额）时保留页面内存中的会话。
   }
@@ -287,6 +321,163 @@ export function clearSession(storage: Storage | undefined) {
   } catch {
     // 忽略受限上下文中的清除失败。
   }
+}
+
+export interface HistoryEntry {
+  id: string
+  /** 首条用户提问；没有时可显示“未命名对话”。 */
+  title: string
+  createdAt: number
+  updatedAt: number
+  messages: StoredMessage[]
+}
+
+export type HistoryGroupKey = 'today' | 'yesterday' | 'earlier'
+
+export interface HistoryGroup {
+  key: HistoryGroupKey
+  items: HistoryEntry[]
+}
+
+export function createConversationId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  } catch {
+    // 非安全上下文可能没有 randomUUID。
+  }
+  return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+}
+
+export function cloneMessages(messages: StoredMessage[]): StoredMessage[] {
+  try {
+    return JSON.parse(JSON.stringify(messages)) as StoredMessage[]
+  } catch {
+    return messages.map(item => ({ ...item }))
+  }
+}
+
+/** 用首条用户提问生成简短标题；过长时截断并加省略号。 */
+export function conversationTitle(messages: StoredMessage[]): string {
+  const first = messages.find(item => item.role === 'user' && item.text.trim())
+  if (!first) return ''
+  const text = first.text.replace(/\s+/g, ' ').trim()
+  return text.length > HISTORY_TITLE_LENGTH ? text.slice(0, HISTORY_TITLE_LENGTH - 1).trimEnd() + '…' : text
+}
+
+/** 历史快照：去掉未完成的助手占位与加载状态，保留卡片缓存以便恢复“加载更多”。 */
+function historySnapshot(messages: StoredMessage[]): StoredMessage[] {
+  const snapshot = cloneMessages(messages).map(item => {
+    const copy: StoredMessage = { ...item, loadingMore: false, moreError: '' }
+    if (!copy.loadingMore) delete copy.loadingMore
+    if (!copy.moreError) delete copy.moreError
+    // EXAMS 的卡片已缓存在 cards 中（含尚未展示的项），历史快照不再重复保存 response.items。
+    if (copy.response?.kind === 'EXAMS' && copy.cards?.length) {
+      const { items: _items, ...rest } = copy.response
+      copy.response = rest
+    }
+    return copy
+  })
+  const tail = snapshot.at(-1)
+  if (tail?.role === 'assistant' && !tail.response && !tail.failed && !tail.text.trim()) snapshot.pop()
+  return snapshot
+}
+
+export function buildHistoryEntry(
+  id: string, messages: StoredMessage[], now: number, existing?: Pick<HistoryEntry, 'createdAt' | 'title'>,
+): HistoryEntry | null {
+  if (!messages.some(item => item.role === 'user' && item.text.trim())) return null
+  // 尾部未完成的提问在快照中补成可重试占位，使打开历史与刷新恢复看到相同内容。
+  const snapshot = recoverMessages(historySnapshot(messages))
+  return {
+    id,
+    title: existing?.title || conversationTitle(snapshot),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    messages: snapshot,
+  }
+}
+
+export function upsertHistory(entries: HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
+  const rest = entries.filter(item => item.id !== entry.id)
+  return [entry, ...rest].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, HISTORY_LIMIT)
+}
+
+export function loadHistory(storage: Storage | undefined): HistoryEntry[] {
+  try {
+    const raw = storage?.getItem(HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as { version?: number; entries?: unknown }
+    if (parsed?.version !== HISTORY_VERSION || !Array.isArray(parsed.entries)) return []
+    const seen = new Set<string>()
+    const entries: HistoryEntry[] = []
+    for (const rawEntry of parsed.entries) {
+      if (!rawEntry || typeof rawEntry !== 'object') continue
+      const item = rawEntry as Record<string, unknown>
+      if (typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue
+      if (typeof item.createdAt !== 'number' || !Number.isFinite(item.createdAt)
+        || typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt)) continue
+      if (!Array.isArray(item.messages)) continue
+      const messages = recoverMessages(item.messages)
+      if (!messages.some(message => message.role === 'user')) continue
+      seen.add(item.id)
+      const title = typeof item.title === 'string' && item.title.trim() ? item.title : conversationTitle(messages)
+      entries.push({ id: item.id, title, createdAt: item.createdAt, updatedAt: item.updatedAt, messages })
+    }
+    return entries.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, HISTORY_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+export function saveHistory(storage: Storage | undefined, entries: HistoryEntry[]) {
+  try {
+    if (!entries.length) storage?.removeItem(HISTORY_KEY)
+    else storage?.setItem(HISTORY_KEY, JSON.stringify({ version: HISTORY_VERSION, entries }))
+  } catch {
+    // 存储不可用（隐私模式、配额）时仅保留页面内存中的历史。
+  }
+}
+
+function historyHaystack(entry: HistoryEntry): string {
+  const parts = [entry.title]
+  for (const item of entry.messages) {
+    parts.push(item.text)
+    if (item.response?.message) parts.push(item.response.message)
+    if (item.failed?.retryText) parts.push(item.failed.retryText)
+  }
+  return parts.join(' ').toLowerCase()
+}
+
+/** 历史搜索：按空白分词，所有词都需出现在标题或对话文字中（不区分大小写）。 */
+export function filterHistory(entries: HistoryEntry[], query: string): HistoryEntry[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!tokens.length) return entries
+  return entries.filter(entry => {
+    const haystack = historyHaystack(entry)
+    return tokens.every(token => haystack.includes(token))
+  })
+}
+
+/** 按浏览器本地日期把更新时间归入今天、昨天或更早。 */
+export function historyGroup(updatedAt: number, now: number): HistoryGroupKey {
+  const todayStart = new Date(now)
+  todayStart.setHours(0, 0, 0, 0)
+  const yesterdayStart = new Date(todayStart)
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1)
+  if (updatedAt >= todayStart.getTime()) return 'today'
+  if (updatedAt >= yesterdayStart.getTime()) return 'yesterday'
+  return 'earlier'
+}
+
+/** 生成侧边栏要显示的分组：先按搜索词过滤，再按更新时间倒序。 */
+export function groupHistory(entries: HistoryEntry[], query: string, now: number): HistoryGroup[] {
+  const groups: Record<HistoryGroupKey, HistoryEntry[]> = { today: [], yesterday: [], earlier: [] }
+  for (const entry of filterHistory(entries, query).slice().sort((a, b) => b.updatedAt - a.updatedAt)) {
+    groups[historyGroup(entry.updatedAt, now)].push(entry)
+  }
+  return (['today', 'yesterday', 'earlier'] as const)
+    .filter(key => groups[key].length > 0)
+    .map(key => ({ key, items: groups[key] }))
 }
 
 export type FailureKind = 'busy' | 'timeout' | 'invalid' | 'unavailable' | 'output' | 'network' | 'csrf' | 'cancelled' | 'unknown'
