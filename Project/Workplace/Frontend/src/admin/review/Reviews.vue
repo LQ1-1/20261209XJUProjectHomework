@@ -6,6 +6,7 @@ import { adminTime } from '../../shared/dates'
 import { useRead } from '../requests'
 import Feedback from '../Feedback.vue'
 import Pager from '../operations/Pager.vue'
+import Reason from '../Reason.vue'
 import ReviewDetail from './ReviewDetail.vue'
 import { kinds, states, type Kind, type Task, type Preview } from './model'
 
@@ -61,7 +62,7 @@ function reset() { page.value = 1; processed.value = undefined }
         <div>
           <strong>{{ t('ops.' + row.kind) }} · #{{ row.id }}</strong>
           <p v-if="row.summary">{{ row.summary }}</p>
-          <p>{{ row.reason }} · {{ adminTime(row.updatedAt, zone) }} {{ zone }}</p>
+          <p><Reason :code="row.reason" /> · {{ adminTime(row.updatedAt, zone) }} {{ zone }}</p>
           <p v-if="row.result">{{ t('ops.result') }} · {{ row.result }}</p>
         </div>
         <button @click="selected = row.id; processed = undefined">{{ t('details') }}</button>

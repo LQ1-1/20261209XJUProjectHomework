@@ -6,11 +6,12 @@ import { adminTime } from '../../shared/dates'
 import { useRead } from '../requests'
 import type { Kind } from '../review/model'
 import Feedback from '../Feedback.vue'
+import Reason from '../Reason.vue'
 import Pager from './Pager.vue'
 import { metrics, type Item, type Metric, type Page, type Summary } from './model'
 
 const props = defineProps<{ summary: Summary; zone: string }>()
-const emit = defineEmits<{ refresh: []; reviews: [kind: Kind]; logs: [plan: number] }>()
+const emit = defineEmits<{ refresh: []; reviews: [kind: Kind]; logs: [plan?: number] }>()
 const { t } = useI18n()
 const selection = ref<Metric>()
 const filter = ref('')
@@ -45,15 +46,19 @@ function show(metric: Metric, state = '') {
         </section>
         <section class="panel">
           <h3>{{ t('ops.exceptions') }}</h3>
-          <p v-if="!summary.exceptions.length">{{ t('ops.empty') }}</p>
-          <div v-for="run in summary.exceptions" :key="run.id" class="record">
+          <p v-if="!summary.exceptions.length">{{ t('ops.noExceptions') }}</p>
+          <div v-for="run in summary.exceptions.slice(0, 3)" :key="run.id" class="record">
             <div>
               <button @click="emit('logs', run.planId)">{{ t('src.plan') }} #{{ run.planId }} · {{ t('src.' + run.status) }}
                 <ArrowUpRight :size="16" /></button>
-              <p>#{{ run.id }} · {{ adminTime(run.createdAt, zone) }} <template v-if="run.httpStatus">· HTTP {{ run.httpStatus }}</template></p>
-              <p v-if="run.reason">{{ run.reason }}</p>
+              <p>#{{ run.id }} · {{ adminTime(run.createdAt, zone) }} <template v-if="run.httpStatus">· HTTP {{ run.httpStatus }}</template>
+                <template v-if="run.reason"> · <Reason :code="run.reason" /></template>
+              </p>
             </div>
           </div>
+          <button v-if="summary.exceptions.length" class="log-link" @click="emit('logs', summary.exceptions[0]?.planId)">
+            {{ t('ops.viewLogs') }}<ArrowUpRight :size="15" />
+          </button>
         </section>
       </div>
       <div class="metrics">
@@ -96,7 +101,7 @@ function show(metric: Metric, state = '') {
               <button @click="emit('logs', run.planId)">{{ t('src.plan') }} #{{ run.planId }} · {{ t('src.' + run.status) }}
                 <ArrowUpRight :size="16" /></button>
               <p>#{{ run.id }} · {{ adminTime(run.createdAt, zone) }} <template v-if="run.httpStatus">· HTTP {{ run.httpStatus }}</template></p>
-              <p v-if="run.reason">{{ run.reason }}</p>
+              <p v-if="run.reason"><Reason :code="run.reason" /></p>
             </div>
           </div>
         </details>

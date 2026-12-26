@@ -6,15 +6,18 @@ import { api } from '../access/session'
 import { useAction, useRead } from '../requests'
 import Editor from '../Editor.vue'
 import Feedback from '../Feedback.vue'
+import Reason from '../Reason.vue'
 import ExamEditor from '../exams/ExamEditor.vue'
-import type { Detail, Correction } from '../exams/model'
+import type { Detail, Correction, WindowInput } from '../exams/model'
+import { display, type Catalog, type Center, type Place } from '../catalog/model'
 import BatchRows from './BatchRows.vue'
 import CurrentSession from './CurrentSession.vue'
+import { reviewDifferences, type FieldDiff, type WindowDiff } from './differences'
 import { actions, correctionDraft, decision, needsZone, type Action, type Preview, type Task } from './model'
 
 const props = defineProps<{ preview: Preview; zone: string }>()
 const emit = defineEmits<{ done: [task: Task] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { task, batch, current, rows, missingSessionIds, detailsExpired } = props.preview
 const { busy, error, run } = useAction()
 const action = ref<Action>()
@@ -27,6 +30,44 @@ const mismatch = computed(() => target.data.value && (target.data.value.data.typ
 const stale = current && current.data.version !== task.businessVersion
 const correction = shallowRef<Correction>()
 const path = 'reviews/' + task.id + '/decision'
+
+// Readable labels for place/level changes; fall back to IDs when a lookup fails.
+const catalog = useRead<Catalog>(() => 'catalog/supported')
+const cities = useRead<Place[]>(() => current?.data.countryId ? 'geography/cities?countryId=' + current.data.countryId : undefined)
+const centers = useRead<Center[]>(() => current?.data.cityId ? 'geography/centers?cityId=' + current.data.cityId : undefined)
+const diffs = computed(() => reviewDifferences(props.preview))
+
+function placeName(rows: Place[] | undefined, id: number | null) {
+  if (id == null) return t('admin.notSet')
+  const row = rows?.find(item => item.id === id)
+  return row ? display(row, locale.value) : '#' + id
+}
+function fieldLabel(item: FieldDiff) {
+  const map = { examDateStart: 'admin.start', examDateEnd: 'admin.end', status: 'statuses',
+    level: 'levelIds', city: 'cityIds', center: 'centerIds', source: 'source', published: 'admin.publish' }
+  return t(map[item.field])
+}
+function fieldValue(item: FieldDiff, side: 'before' | 'after') {
+  const value = item[side]
+  if (item.field === 'status') return value ? t('status.' + value) : t('admin.notSet')
+  if (item.field === 'source') return value || t('admin.notSet')
+  if (item.field === 'examDateStart' || item.field === 'examDateEnd') return value || t('admin.notSet')
+  if (item.field === 'level') return value == null ? t('admin.noLevel') : catalog.data.value?.levels.find(row => row.id === value)?.name || '#' + value
+  if (item.field === 'city') return placeName(cities.data.value, value as number | null)
+  if (item.field === 'center') {
+    const row = centers.data.value?.find(item => item.id === value)
+    return row?.name || (value == null ? t('admin.notSet') : '#' + value)
+  }
+  return String(value)
+}
+function windowSummary(window: WindowInput) {
+  return [window.label, window.startDate || t('opening.' + window.openingMode), window.startTime?.slice(0, 5),
+    window.method !== 'UNKNOWN' ? t('method.' + window.method) : null, window.address,
+    window.inheritable ? t('admin.inherit') : null].filter(Boolean).join(' · ')
+}
+function windowLabel(diff: WindowDiff) {
+  return t('ops.window.' + diff.change)
+}
 
 function choose(key: Action) {
   error.value = ''
@@ -51,14 +92,42 @@ function submit() {
 
 <template>
   <div class="stack">
-    <section v-if="current && rows.length === 1 && rows[0]?.data.examDateStart &&
-      current.data.examDateStart !== rows[0].data.examDateStart" class="panel">
-      <h3>{{ t('ops.current') }} → {{ t('ops.incoming') }}</h3>
-      <strong>{{ current.data.examDateStart }} → {{ rows[0].data.examDateStart }}</strong>
+    <section v-if="diffs" class="panel review-diff">
+      <h3>{{ t('ops.diffTitle') }}</h3>
+      <p v-if="diffs.newSession">{{ t('ops.diffNew', { count: diffs.incomingCount }) }}</p>
+      <template v-else>
+        <p v-if="!diffs.fields.length && !diffs.windows.length">{{ t('ops.diffSame') }}</p>
+        <dl v-if="diffs.fields.length" class="diff-list">
+          <div v-for="item in diffs.fields" :key="item.field" class="diff-row">
+            <dt>{{ fieldLabel(item) }}</dt>
+            <dd>
+              <span class="diff-before">{{ fieldValue(item, 'before') }}</span>
+              <span aria-hidden="true">→</span>
+              <span class="diff-after">{{ fieldValue(item, 'after') }}</span>
+            </dd>
+          </div>
+        </dl>
+        <div v-if="diffs.windows.length" class="diff-windows">
+          <h4>{{ t('windows') }}</h4>
+          <div v-for="item in diffs.windows" :key="item.slotKey" class="diff-row">
+            <span class="diff-key"><span class="tag">{{ windowLabel(item) }}</span> {{ item.slotKey }}</span>
+            <div v-if="item.change === 'changed'" class="diff-values">
+              <span class="diff-before">{{ item.before && windowSummary(item.before) }}</span>
+              <span aria-hidden="true">→</span>
+              <span class="diff-after">{{ item.after && windowSummary(item.after) }}</span>
+            </div>
+            <div v-else class="diff-values">
+              <span :class="item.change === 'added' ? 'diff-after' : 'diff-before'">
+                {{ windowSummary((item.after || item.before)!) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </template>
     </section>
     <section class="panel">
       <h3>#{{ task.id }} · {{ t('ops.' + task.kind) }} · {{ t('ops.' + task.status) }}</h3>
-      <p>{{ task.reason }} · {{ t('ops.versions', { task: task.version, business: task.businessVersion }) }}</p>
+      <p><Reason :code="task.reason" /> · {{ t('ops.versions', { task: task.version, business: task.businessVersion }) }}</p>
       <p v-if="task.result">{{ t('ops.result') }} · {{ task.result }}
         <template v-if="task.resolvedBy"> · {{ t('ops.actor') }} #{{ task.resolvedBy }}</template>
         <template v-if="task.resolvedAt"> · {{ adminTime(task.resolvedAt, zone) }} {{ zone }}</template>

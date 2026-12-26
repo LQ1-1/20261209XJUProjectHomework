@@ -58,17 +58,19 @@ function finish(id: number) {
   <Feedback :error="detail.error.value" :pending="detail.pending.value" :retry="detail.reload" />
   <p v-if="saved" role="status">#{{ saved }} · {{ t('admin.saved') }}</p>
   <div v-if="data && !data.items.length" class="blank">{{ t('noMatch') }}</div>
-  <div v-for="{ exam, archived } in data?.items" :key="exam.id" class="record">
+  <div v-for="{ exam, archived } in data?.items" :key="exam.id" class="record exam-row">
     <div>
       <strong>{{ exam.examName }} {{ exam.level }}</strong> <span class="exam-id">#{{ exam.id }}</span>
       <p>{{ exam.examDateStart }}<template v-if="exam.examDateEnd"> – {{ exam.examDateEnd }}</template>
         · {{ [exam.country, exam.city, exam.center].filter(Boolean).join(' / ') }}
       </p>
-      <p>{{ t('status.' + exam.status) }} · {{ t(exam.published ? 'admin.published' : 'admin.hidden') }}
-        <template v-if="archived"> · {{ t('archived') }}</template>
+      <p class="exam-state">
+        <span class="tag" :data-status="exam.status">{{ t('status.' + exam.status) }}</span>
+        <span class="tag" :class="exam.published ? 'tag-published' : 'tag-muted'">{{ t(exam.published ? 'admin.published' : 'admin.hidden') }}</span>
+        <span v-if="archived" class="tag tag-muted">{{ t('archived') }}</span>
       </p>
     </div>
-    <button @click="open(exam.id)"><Pencil :size="16" />{{ t('admin.edit') }}</button>
+    <button class="exam-edit" @click="open(exam.id)"><Pencil :size="16" />{{ t('admin.edit') }}</button>
   </div>
   <ResultPages v-if="data && data.total" :total="data.total" :page="page" :size="size"
     @page="page = $event" @size="size = $event; page = 1" />

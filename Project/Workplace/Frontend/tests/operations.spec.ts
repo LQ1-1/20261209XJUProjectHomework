@@ -3,7 +3,7 @@ import { existing, now, policy, preview } from './operations-fixture'
 import type { Kind } from '../src/admin/review/model'
 
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
-async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
+async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false, exceptions: unknown[] = []) {
   const data = preview(kind)
   const writes: { path: string; token?: string; body: unknown }[] = []
   const queries: URL[] = []
@@ -22,7 +22,7 @@ async function setup(page: Page, kind: Kind = 'FIRST_BATCH', owner = false) {
     'admin/reviews': [data.task], 'admin/reviews/33': data,
     'admin/dashboard': {
       asOf: now, displayZone: 'Europe/Berlin', countries: 3, brands: 2, sources: 10, exams: 157,
-      plans: [{ key: 'PAUSED', count: 1 }], pending: [{ key: kind, count: 1 }], recent: [], exceptions: [],
+      plans: [{ key: 'PAUSED', count: 1 }], pending: [{ key: kind, count: 1 }], recent: [], exceptions,
     },
     'admin/dashboard/PLANS': { total: 1, items: [{ id: 9, label: 'Paused schedule', state: 'PAUSED' }] },
     'admin/logs': { total: 21, items: [{ id: 9, category: 'COLLECTION', action: 'COLLECTION', status: 'FAILED',
@@ -82,6 +82,53 @@ test('dashboard opens filtered review, requires a zone and preserves input on 40
   expect(writes).toEqual([{ path: 'admin/reviews/33/decision', token: 'signed',
     body: { action: 'APPROVE', version: 2, businessVersion: 7, archiveTimezone: 'Europe/Berlin' } }])
   expect(errors).toEqual([])
+})
+
+test('dashboard highlights exceptions, jumps to collection logs and clears every filter', async ({ page }, info) => {
+  const { queries } = await setup(page, 'FIRST_BATCH', false, [{ id: 9, planId: 9, status: 'FAILED', reason: 'BACKOFF',
+    httpStatus: 429, createdAt: now }])
+  await button(page, '仪表盘').click()
+  await expect(page.getByRole('heading', { name: '采集异常' })).toBeVisible()
+  await expect(page.locator('.panel').filter({ hasText: '来源计划 #9' })).toContainText('采集失败后进入退避')
+  await button(page, '查看日志').click()
+  await expect(page.getByRole('heading', { name: /审计日志/ })).toBeVisible()
+  await expect(page.getByText('来源计划 #9')).toBeVisible()
+  expect(Object.fromEntries(queries.filter(q => q.pathname.endsWith('/logs')).at(-1)!.searchParams)).toEqual({
+    page: '1', size: '20', category: 'COLLECTION', action: 'COLLECTION', targetId: '9',
+  })
+  await page.getByLabel(/开始时间/).fill('2026-12-10T06:07')
+  await button(page, '查询日志').click()
+  await button(page, '清除筛选').click()
+  await expect(page.getByLabel(/开始时间/)).toHaveValue('')
+  await expect(page.getByLabel(/操作代码/)).toHaveValue('')
+  await expect(page.getByLabel('目标对象 ID')).toHaveValue('')
+  await expect(page.getByText('来源计划 #9')).toHaveCount(0)
+  expect(Object.fromEntries(queries.filter(q => q.pathname.endsWith('/logs')).at(-1)!.searchParams)).toEqual({
+    page: '1', size: '20',
+  })
+  await page.screenshot({ path: info.outputPath('logs-cleared.png'), fullPage: true })
+})
+
+test('review detail leads with the differences and keeps full rows and evidence below', async ({ page }, info) => {
+  const { writes, errors } = await setup(page, 'CONFLICT')
+  await button(page, '待审核').click()
+  await button(page, '查看详情').click()
+  const diff = page.locator('.review-diff')
+  await expect(diff.getByRole('heading', { name: '需要判断的差异' })).toBeVisible()
+  const dateRow = diff.locator('.diff-row').filter({ hasText: '考试开始日期' })
+  await expect(dateRow.locator('.diff-before')).toHaveText('2027-02-15')
+  await expect(dateRow.locator('.diff-after')).toHaveText('2027-04-05')
+  const sourceRow = diff.locator('.diff-row').filter({ hasText: '官方来源' })
+  await expect(sourceRow.locator('.diff-before')).toHaveText('https://example.invalid/old')
+  await expect(sourceRow.locator('.diff-after')).toHaveText('https://example.invalid/new')
+  await expect(page.getByRole('heading', { name: /采集记录/ })).toBeVisible()
+  expect(writes).toHaveLength(0)
+  expect(errors).toEqual([])
+  await page.screenshot({ path: info.outputPath('review-diff.png'), fullPage: true })
+  await page.setViewportSize({ width: 375, height: 820 })
+  await expect(diff).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.screenshot({ path: info.outputPath('review-diff-mobile.png'), fullPage: true })
 })
 
 test('drill-down scopes logs by plan and UTC interval across pages', async ({ page }, info) => {

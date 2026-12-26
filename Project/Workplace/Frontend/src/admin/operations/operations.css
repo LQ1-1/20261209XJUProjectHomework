@@ -35,3 +35,18 @@
 }
 .ops details.panel summary, .ops form.panel summary { margin: 0; font-weight: 600; }
 .ops details[open] > .fields { margin-top: 14px; }
+.ops .log-link { margin-top: 10px; color: var(--blue); font-size: 14px; }
+.ops .log-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.ops .log-meta > span + span::before { content: '· '; }
+.ops .review-diff { border-left: 4px solid var(--blue); }
+.ops .review-diff h4 { font-size: 14px; margin: 14px 0 6px; }
+.ops .diff-list, .ops .diff-windows { margin: 8px 0 0; }
+.ops .diff-row { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.ops .diff-row dt { color: var(--muted); margin: 0; }
+.ops .diff-row dd, .ops .diff-values { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; }
+.ops .diff-key { color: var(--muted); margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ops .diff-before { color: var(--muted); text-decoration: line-through; overflow-wrap: anywhere; }
+.ops .diff-after { color: var(--blue); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .ops .diff-row { grid-template-columns: minmax(0, 1fr); }
+}
