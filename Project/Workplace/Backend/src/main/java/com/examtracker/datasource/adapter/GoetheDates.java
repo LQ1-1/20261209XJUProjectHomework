@@ -21,11 +21,11 @@ enum GoetheDates implements ScheduleAdapter {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
     private static final Pattern CERTIFICATE = Pattern.compile("(?i)^Goethe-Zertifikat\\s+([ABC][12])\\b.*");
-    private static final Set<String> ADULT = Set.of("erwachsene", "adults", "adult", "adultes", "adultos", "成人", "一般", "성인");
+    private static final Set<String> ADULT = Set.of("erwachsene", "adults", "adult", "adultes", "adultos", "成人", "一般", "성인", "大人");
     private static final Set<String> YOUTH = Set.of("jugendliche", "youth", "young people", "teens", "teenagers",
             "adolescents", "jeunes", "jóvenes", "青少年", "청소년");
     private static final Set<String> FULL = Set.of("gesamtprüfung", "full exam", "full examination", "complete exam",
-            "complete examination", "examen complet", "examen completo", "全科目", "全モジュール", "전체 시험");
+            "complete examination", "examen complet", "examen completo", "examen global", "全科目", "全モジュール", "전체 시험", "総合試験");
 
     @Override
     public boolean supports(Settings s, String brand, String type) {
@@ -211,11 +211,17 @@ enum GoetheDates implements ScheduleAdapter {
             var place = location.has("address") ? location : places.get(ref);
             require(place != null && "Place".equals(place.path("@type").asString("")));
             var address = place.path("address");
-            var country = address.path("addressCountry");
-            require(page.country().equalsIgnoreCase(text(country.isObject() ? country.path("name") : country)));
-            String city = text(address.path("addressLocality"));
             String center = centers.get(ref);
             if (center == null) center = text(place.path("name"));
+            if (address.has("addressCountry")) {
+                var country = address.path("addressCountry");
+                require(page.country().equalsIgnoreCase(text(country.isObject() ? country.path("name") : country)));
+                String city = text(address.path("addressLocality"));
+                require(!center.equalsIgnoreCase(city));
+                return new Venue(city,center);
+            }
+            // Some national pages omit the address. Trust the URL country and keep the named place as the city.
+            String city = text(place.path("name"));
             require(!center.equalsIgnoreCase(city));
             return new Venue(city,center);
         }
