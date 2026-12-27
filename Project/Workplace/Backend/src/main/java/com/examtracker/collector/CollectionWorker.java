@@ -159,7 +159,7 @@ class CollectionWorker {
                 } catch (Busy cooling) {
                     var state = db.access(target.hash());
                     var allowed = state == null ? retry : later(state.nextAllowedAt(),
-                            state.lastAttemptAt().plus(Duration.ofDays(days)));
+                            state.lastAttemptAt().plusSeconds(10));
                     response = new Fetch(null,null,"RATE_LIMIT",allowed);
                 }
                 retry = later(retry,response.retry());

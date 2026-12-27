@@ -30,7 +30,7 @@ class RequestGate {
         long id = leader.id();
         Instant now = service.now();
         int days = consumers.stream().mapToInt(c -> c.permit().minimumDays()).max().orElseThrow();
-        Instant next = now.plus(days, DAYS);
+        Instant next = now.plusSeconds(10);
         for (var c : consumers) {
             if (!leader.urlHash().equals(c.task().urlHash()) || db.claim(c.task().id(), id) != 1) throw new Busy();
         }
@@ -46,7 +46,7 @@ class RequestGate {
     @Transactional
     public Instant reservePage(Reservation root, RequestTarget target, int days) {
         var now = service.now();
-        var next = now.plus(days, DAYS);
+        var next = now.plusSeconds(10);
         int seconds = Math.max(10, db.setting("domain_interval_seconds"));
         if (!root.consumers().getFirst().task().host().equals(target.host())
                 || db.advanceHost(target.host(),root.id(),now,now.plusSeconds(seconds)) != 1) throw new Busy();
