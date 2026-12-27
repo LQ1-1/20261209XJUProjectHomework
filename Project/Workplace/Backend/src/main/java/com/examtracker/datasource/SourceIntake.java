@@ -1,6 +1,7 @@
 package com.examtracker.datasource;
 
 import com.examtracker.admin.AdminMapper;
+import com.examtracker.datasource.adapter.GoetheExamPage;
 import com.examtracker.security.AdminPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -36,18 +37,20 @@ class SourceIntake {
     @GetMapping
     List<Item> list() { return db.links(); }
 
-    // No network request. Only an exact, unique template can create an inactive draft.
+    // Re-submitting a waiting link can now match a new template. Never replace an existing plan.
     @PostMapping
     @Transactional
     public Receipt submit(@Valid @RequestBody Link link, @AuthenticationPrincipal AdminPrincipal actor) {
         String url = normalize(link.url().strip());
         db.ensureCitation(url);
         long id = db.citationId(url);
-        if (db.known(id)) return new Receipt(id, true);
-        db.submit(id, actor.id());
-        audit.log(actor.id(), "SOURCE_SUBMIT", id);
-        createMatchedDraft(url, actor.id());
-        return new Receipt(id, false);
+        boolean duplicate = db.known(id);
+        if (!duplicate) {
+            db.submit(id, actor.id());
+            audit.log(actor.id(), "SOURCE_SUBMIT", id);
+        }
+        if (!db.hasPlan(id)) createMatchedDraft(url, actor.id());
+        return new Receipt(id, duplicate);
     }
 
     private void createMatchedDraft(String url, long actor) {
@@ -56,15 +59,22 @@ class SourceIntake {
         var pairs = db.candidates(region.group(1).toUpperCase(Locale.ROOT));
         if (pairs.size() != 1) return;
         var pair = pairs.getFirst();
-        var matches = plans.available(pair.countryId(), pair.typeId()).stream()
-                .filter(t -> url.equals(t.defaults().requestUrl())).toList();
+        var available = plans.available(pair.countryId(), pair.typeId());
+        var matches = available.stream().filter(t -> url.equals(t.defaults().requestUrl())).toList();
+        var page = GoetheExamPage.from(url);
+        if (matches.isEmpty() && page != null) {
+            matches = available.stream().filter(t -> t.id().equals(GoetheExamPage.templateId(page.country()))).toList();
+        }
         if (matches.size() != 1) return;
         var template = matches.getFirst();
         var scope = db.byPair(pair.countryId(), pair.typeId());
         if (scope == null) {
+            // A new disabled scope would hide existing manually published dates via public_citation.
+            if (db.hasPublicDates(pair.countryId(), pair.typeId())) return;
             scope = plans.saveScope(new ScopeInput(pair.countryId(), pair.typeId(), null, false, null), actor);
         }
-        var draft = new Draft("Goethe-Institut · " + pair.country(), null, template.id(), template.version(), null);
+        String name = "Goethe-Institut · " + pair.country() + (page == null ? "" : " · " + page.level());
+        var draft = new Draft(name, null, template.id(), template.version(), null);
         plans.create(new Create(scope.id(), url, draft), actor);
     }
 

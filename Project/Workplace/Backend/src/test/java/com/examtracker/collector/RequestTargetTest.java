@@ -24,7 +24,7 @@ class RequestTargetTest {
     void privateAndSpecialAddressesAreRejectedWithoutExternalDns() throws Exception {
         for (String ip : new String[]{"127.0.0.1","10.0.0.1","172.16.1.1","192.168.1.1","100.64.0.1",
                 "169.254.169.254","0.0.0.0","::1","fc00::1","fe80::1","::ffff:192.168.0.1","2001:db8::1"}) {
-            assertThat(PublicHttpTransport.PublicDns.allowed(InetAddress.getByName(ip))).as(ip).isFalse();
+            assertThat(ChromeTransport.allowed(InetAddress.getByName(ip))).as(ip).isFalse();
         }
     }
 

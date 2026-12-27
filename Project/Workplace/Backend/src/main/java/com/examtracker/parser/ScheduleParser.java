@@ -69,7 +69,7 @@ public class ScheduleParser {
     }
 
     public ParsedBatch parsePages(long countryId, long typeId, Settings settings, List<byte[]> pages) {
-        if (pages.isEmpty() || pages.size() > 10 || pages.stream().mapToLong(p -> p.length).sum() > SourceDocument.MAX_BYTES)
+        if (pages.isEmpty() || pages.size() > 10 || pages.stream().mapToLong(p -> p.length).sum() > PagePolicy.MAX_BYTES)
             return rejected("PAGE_LIMIT");
         var target = directory.target(countryId, typeId);
         if (target == null || !target.country().equalsIgnoreCase(settings.countryFilter()))
@@ -128,6 +128,8 @@ public class ScheduleParser {
             if (failure == null && !entries.isEmpty() && entries.stream().noneMatch(e -> e.examDateStart() != null))
                 failure = "NO_USABLE_DATE";
             return new ParsedBatch(List.copyOf(entries), failure);
+        } catch (ScheduleAdapter.MissingSchedule missing) {
+            return rejected("GOETHE_NO_SCHEDULE");
         } catch (JacksonException | CharacterCodingException | IllegalArgumentException
                  | DateTimeException | Selector.SelectorParseException malformed) {
             return rejected("INVALID_DOCUMENT_OR_RULE");

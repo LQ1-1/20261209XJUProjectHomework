@@ -28,13 +28,16 @@ class DispatchService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
-    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent) {}
+    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent,
+                 String onlineTestMode, String collectionMode) {}
 
     @Transactional(readOnly = true)
     public State state(long id) {
         var plan = sources.get(id);
         return new State(db.schedule(id), access(plan.live(), plan.livePermission()),
-                access(plan.draft(), plan.draftPermission()), db.recent(id));
+                access(plan.draft(), plan.draftPermission()), db.recent(id),
+                plan.draft() == null ? null : ChromeTransport.MODE,
+                plan.live() == null ? null : ChromeTransport.MODE);
     }
 
     private Access access(Snapshot snapshot, Permission grant) {

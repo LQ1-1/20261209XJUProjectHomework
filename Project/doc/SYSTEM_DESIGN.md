@@ -908,9 +908,8 @@ NFR-005
 
 | 技术                | 用途                       |
 | ------------------- | -------------------------- |
-| Java HttpClient     | HTTP 请求                  |
+| Playwright for Java + Chrome | 获准的网页和 JSON 请求 |
 | Jsoup               | HTML 解析                  |
-| Playwright for Java | 获准的动态网页访问         |
 | Apache PDFBox       | PDF 文本提取               |
 | Apache POI          | Excel 文件解析             |
 | Apache Commons CSV  | CSV 文件解析               |
@@ -1367,7 +1366,7 @@ Goethe 和 telc 等考试可能存在此类数据组织特征。
 
 技术方案：
 
-- Java HttpClient。
+- Playwright for Java 驱动本机 Chrome，当前采集器支持公开的 JSON 响应。
 - Jackson。
 - API Key 或授权令牌管理。
 - 请求限流。
@@ -1413,7 +1412,7 @@ Goethe 和 telc 等考试可能存在此类数据组织特征。
 - JavaScript 渲染网页。
 - 允许自动化访问的动态考试查询页面。
 
-使用 Playwright for Java。
+当前后端通过 Playwright for Java 驱动 Chrome，只读取获准地址的响应正文，禁用页面脚本。若日程依赖脚本发起后续请求，需另行核实数据来源和授权范围。
 
 浏览器自动化只能用于获准的访问范围。
 
@@ -1596,23 +1595,13 @@ completeSnapshot 用于标记本次结果是否代表
 以上类名为设计示例，
 实际实现必须依据经过审核的数据源。
 
-## 11.5 统一 HTTP 客户端
+## 11.5 统一通过 Chrome 采集
 
-适配器不得自行创建不受控制的网络请求。
+在线测试、手动采集、定时任务及分页请求均使用 [ChromeTransport](../Workplace/Backend/src/main/java/com/examtracker/collector/ChromeTransport.java)。解析适配器仅处理传入的内容。
 
-应使用统一接口：
+[RequestGate](../Workplace/Backend/src/main/java/com/examtracker/collector/RequestGate.java) 负责核验访问资格、合并请求和限频。[ChromeDocument](../Workplace/Backend/src/main/java/com/examtracker/collector/ChromeDocument.java) 使用独立浏览器会话，拒绝重定向和下载，并限制读取时间和响应大小。
 
-```java
-public interface ControlledHttpClient {
-
-    FetchResponse fetch(
-        ApprovedSource source,
-        FetchRequest request
-    );
-}
-```
-
-ControlledHttpClient 负责：
+设计要求覆盖以下检查项。
 
 - 数据源权限检查。
 - 访问路径检查。
@@ -2508,15 +2497,7 @@ ISO 3166-1 Alpha-2。
 
 ## 18.5 User-Agent
 
-采集程序应使用真实、可识别的 User-Agent。
-
-示例：
-
-    ExamTrackerBot/1.0 (+https://example.org/bot)
-
-example.org 仅为占位地址。
-
-正式部署时应使用真实项目网站及联系方式。
+采集程序应使用真实、可识别的 User-Agent。当前后端使用本机 Chrome 默认的 User-Agent。正式部署时应使用真实项目网站及联系方式，启用来源前须核实是否符合其自动访问要求。
 
 ## 18.6 错误处理
 
@@ -3473,7 +3454,7 @@ MVP 初期恢复目标：
 
 任务：
 
-- ControlledHttpClient。
+- 统一的 Chrome 采集通道与访问控制。
 - 数据采集适配器。
 - HTML / PDF 解析。
 - 数据标准化。

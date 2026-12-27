@@ -1,5 +1,6 @@
 package com.examtracker.parser;
 
+import com.examtracker.datasource.PagePolicy;
 import com.examtracker.datasource.SourceData.Format;
 import com.examtracker.datasource.SourceData.Settings;
 import com.examtracker.datasource.adapter.ScheduleAdapter;
@@ -19,7 +20,6 @@ import static com.examtracker.common.directory.Names.clean;
 
 // Select only explicitly mapped scalar fields. Never return markup, JSON objects, or response excerpts.
 interface SourceDocument {
-    int MAX_BYTES = 2 * 1024 * 1024;
     List<? extends SourceDocument> rows(String path);
     String value(String path);
     boolean marker(String path);
@@ -30,7 +30,7 @@ interface SourceDocument {
         if (adapter != null) {
             var doc = (Html) read(Format.HTML,input);
             if (doc.blocked()) return doc;
-            return new Json(ScheduleAdapter.named(adapter).extract(doc.element()));
+            return new Json(ScheduleAdapter.named(adapter).extract(doc.element(), settings));
         }
         var format = settings.format() == Format.ADAPTER
                 ? Format.valueOf(settings.rules().getOrDefault("adapterFormat", "INVALID")) : settings.format();
@@ -38,7 +38,7 @@ interface SourceDocument {
     }
 
     static SourceDocument read(Format format, byte[] input) throws CharacterCodingException {
-        if (input.length == 0 || input.length > MAX_BYTES) throw new IllegalArgumentException();
+        if (input.length == 0 || input.length > PagePolicy.MAX_BYTES) throw new IllegalArgumentException();
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input)).toString();
         if (text.startsWith("\uFEFF")) text = text.substring(1);
         return switch (format) {

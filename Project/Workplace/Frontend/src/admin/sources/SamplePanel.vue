@@ -14,7 +14,10 @@ interface Preview {
   total: number
   valid: number
   expiresAt: string | null
-  rows: { examName: string; examDateStart: string | null; cityName: string | null; issues: string[] }[]
+  rows: {
+    examName: string; levelName: string | null; examDateStart: string | null; examDateEnd: string | null
+    cityName: string | null; centerName: string | null; issues: string[]
+  }[]
 }
 const props = defineProps<{ plan: Plan; onlineAllowed: boolean }>()
 const { t } = useI18n()
@@ -84,10 +87,14 @@ const { zone: displayZone } = useDisplayZone()
     <div v-if="result">
       <h2>{{ t(result.complete ? 'src.complete' : 'src.incomplete') }}</h2>
       <p>{{ t('src.counts', { n: result.total, valid: result.valid }) }}</p>
-      <p v-if="result.failure" class="caution">{{ result.failure }}</p>
+      <p v-if="result.failure" class="caution">
+        <span v-if="result.failure === 'GOETHE_NO_SCHEDULE'">{{ t('src.noGoetheSchedule') }} </span>
+        {{ result.failure }}
+      </p>
       <p v-if="result.expiresAt">{{ t('src.cacheUntil') }} {{ adminTime(result.expiresAt, displayZone) }} {{ displayZone }}</p>
       <details v-for="(row, i) in result.rows" :key="i">
-        <summary>{{ [row.examName, row.examDateStart, row.cityName, ...row.issues].filter(Boolean).join(' · ') }}</summary>
+        <summary>{{ [row.examName, row.levelName, [row.examDateStart, row.examDateEnd].filter(Boolean).join(' – '),
+          row.cityName, row.centerName, ...row.issues].filter(Boolean).join(' · ') }}</summary>
         <pre>{{ JSON.stringify(row, null, 2) }}</pre>
       </details>
     </div>

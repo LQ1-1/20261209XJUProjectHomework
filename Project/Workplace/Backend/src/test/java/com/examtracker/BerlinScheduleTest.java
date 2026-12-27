@@ -1,6 +1,7 @@
 package com.examtracker;
 
 import com.examtracker.datasource.SourceService;
+import com.examtracker.datasource.adapter.GoetheExamPage;
 import com.examtracker.geography.GeographyService.CenterInput;
 import com.examtracker.parser.ScheduleParser;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +86,8 @@ class BerlinScheduleTest extends SessionFixture {
         assertThat(before.failure()).isEqualTo("UNSCOPED_ROW");
         assertThat(before.rows()).isEmpty();
         var after = parser.parse(country, goethe, settings, sample);
+        var generic = GoetheExamPage.settings(settings.requestUrl(), "DE");
+        assertThat(parser.parse(country, goethe, generic, sample)).isEqualTo(after);
         assertThat(after.failure()).isNull();
         assertThat(after.rows()).hasSize(26);
         assertThat(after.validCount()).isEqualTo(26);

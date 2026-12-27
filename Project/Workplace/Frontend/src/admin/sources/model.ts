@@ -88,6 +88,8 @@ export interface Dispatch {
     collection: Access | null
     onlineTest: Access | null
     recent: Task[]
+    onlineTestMode?: 'CHROME' | null
+    collectionMode?: 'CHROME' | null
   }
 }
 

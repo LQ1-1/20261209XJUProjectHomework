@@ -9,6 +9,8 @@ import static com.examtracker.datasource.SourceData.*;
 
 // Only the value of the final, explicitly approved numeric query parameter may change.
 public record PagePolicy(String parameter, int maximum) {
+    // The same byte budget covers an individual response and the whole set of pages.
+    public static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final Set<String> KEYS = Set.of("pageParam","maxPages","pageNumber","pageCount");
 
     public static PagePolicy from(Settings settings) {
