@@ -49,7 +49,9 @@
 
 ## F04 管理后台
 
-公开页底部链接或直接访问 `/admin`。界面沿用公开页的语言和主题。公开查询始终省略 Cookie，后台按需加载，使用 [B02–B04 接口](../Backend/README.md#b02-管理员与会话)。本阶段没有新增数据库迁移。请使用包含 [Spring Security 错误转发修复](../Backend/src/main/java/com/examtracker/security/SecurityConfig.java) 的新版后端，否则业务冲突可能显示为权限错误。
+公开页底部链接或直接访问 `/admin`。界面沿用公开页的语言和主题。公开查询始终省略 Cookie，后台按需加载，使用 [B02–B04 接口](../Backend/README.md#b02-管理员与会话)。F04 本身无新增迁移；考点–考试关联使用 [V13 迁移](../Backend/src/main/resources/db/migration/V13__center_exam_association.sql)。请使用包含 [Spring Security 错误转发修复](../Backend/src/main/java/com/examtracker/security/SecurityConfig.java) 的新版后端，否则业务冲突可能显示为权限错误。
+
+后台登录后默认进入“场次维护”，常用入口为「场次维护」「待审核」「来源与采集」「仪表盘」；低频入口归入可展开的「基础数据」（考试字典、地理字典）和「系统设置」（审计日志、修改密码；超级管理员另有账户管理、缺失保护、保留策略）。同一时间只展开一个分组；从仪表盘跳转日志会自动展开「系统设置」。窄屏下常用入口排成两行，低频分组在下方，当前角色不可见的入口不渲染。
 
 ### 本地联调
 

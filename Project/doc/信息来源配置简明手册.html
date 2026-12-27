@@ -18,12 +18,40 @@ th:first-child{width:29%}code{font-size:.92em;user-select:all}
 </style><main><h1 id="examtracker-信息来源配置简明手册">ExamTracker 信息来源配置简明手册</h1>
 <p>从网站首页底部点 <strong>管理后台</strong>，用管理员账号登录。</p>
 <section id="start"><div id="choose"></div><div id="form"></div><h2 id="1-粘贴考试日程链接">1　粘贴考试日程链接</h2>
-<p>进入 <strong>来源与采集</strong>，粘贴歌德学院官网的日程页链接，点 <strong>添加来源</strong>。首版只支持中国地区以外的 Goethe 考试。无需填写国家、模板、采集周期或解析规则。</p>
+<p>进入 <strong>来源与采集</strong>，在顶部 <strong>Goethe 考试日程链接</strong> 粘贴歌德学院官网的日程页链接，点 <strong>添加来源</strong>。首版仅支持歌德学院官网（<code>goethe.de</code> / <code>www.goethe.de</code>，不含自定义端口）上中国地区以外的 Goethe 考试日程链接；无需填写国家、模板、采集周期或解析规则。</p>
 <p>可用<a href="https://www.goethe.de/ins/sg/en/kur/prf/anm.html">新加坡官方日程页</a>练习。请使用公开网址，不要粘贴个人报名或带登录凭据的链接。</p>
+<p>提交后按提示核对：</p>
+<table>
+<thead>
+<tr>
+<th>页面反馈</th>
+<th>含义与下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>链接已保存，等待核验。无需补填配置。</td>
+<td>已识别并生成停用草稿；到下方列表查看“草稿待核验”记录。</td>
+</tr>
+<tr>
+<td>该链接已存在，已置顶显示。</td>
+<td>直接查看列表顶部已有记录，无需重复提交。</td>
+</tr>
+<tr>
+<td>请使用歌德学院官网 www.goethe.de 的考试日程链接。</td>
+<td>链接格式或域名不符合要求；修改后重新提交，不会创建来源。</td>
+</tr>
+<tr>
+<td>暂不支持中国地区的考点。</td>
+<td>首版范围不包含中国地区；修改链接，不会创建计划。</td>
+</tr>
+</tbody>
+</table>
 <h2 id="2-查看来源列表">2　查看来源列表</h2>
 <ul>
 <li><strong>草稿待核验</strong>　系统已按匹配模板生成草稿。新建的组合和计划默认停用。</li>
 <li><strong>待核验</strong>　系统已保存链接，维护人员会核对适用考点和规则。提交人无需再填表。</li>
+<li><strong>已启用 / 已停用</strong>　维护人员完成授权、发布和启用后的状态；提交成功与开始采集是两件独立的事。</li>
 <li><strong>链接已存在</strong>　已有记录会排在前面，直接查看即可。</li>
 </ul>
 <p>日常提交到这里就完成了。以下步骤供维护人员使用。点击对应记录的 <strong>维护</strong>，已有计划会直接选中。没有计划时先核实地区，再选择或新增组合，在该组合下创建草稿。</p>
