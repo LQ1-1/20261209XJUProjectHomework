@@ -44,7 +44,7 @@ class DispatchService {
         if (snapshot == null) return null;
         var access = db.access(RequestTarget.of(snapshot.settings().requestUrl()).hash());
         if (access == null || grant == null) return access;
-        Instant next = access.lastAttemptAt().plus(grant.minimumDays(), DAYS);
+        Instant next = access.lastAttemptAt().plusSeconds(10);
         return next.isAfter(access.nextAllowedAt())
                 ? new Access(access.lastAttemptAt(), access.lastSuccessAt(), next, access.lastHttpStatus()) : access;
     }
@@ -124,7 +124,7 @@ class DispatchService {
             } else if (priority == 1) {
                 var state = db.access(url.hash());
                 if (state != null && (state.nextAllowedAt().isAfter(now())
-                        || state.lastAttemptAt().plus(permit.minimumDays(), DAYS).isAfter(now())))
+                        || state.lastAttemptAt().plusSeconds(10).isAfter(now())))
                     throw new ResponseStatusException(TOO_MANY_REQUESTS);
             }
         }
