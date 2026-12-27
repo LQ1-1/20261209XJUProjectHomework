@@ -67,10 +67,11 @@ npm run dev -- --host localhost
 
 - [登录与账户](src/admin/access/)在登录前及认证成功后分别请求 CSRF 令牌。临时密码登录后先改密，再重新登录。超级管理员可新增、启停普通管理员及重置其密码。会话失效后，下一次请求回到登录界面。写入失败不会自动重发。
 - [字典](src/admin/catalog/Dictionary.vue)支持国家、考试语言的多语言名称和启停，城市、别名、考点、品牌、考试类型与等级维护。城市按国家选择，考点和别名按城市选择。字典启用不触发采集。
+- [考点–考试关联](src/admin/catalog/AssociationPanel.vue)：在「地理字典 → 考试中心」行点「考试关联」打开。列表显示类型、等级、UTC 核验时间与官方证据链接；可新增与编辑关联（含停用），更新携带列表中的 `version`。等级由所选考试类型决定：不设等级的类型必须留空，设等级的类型必须选一个可用等级；证据地址须为不含凭据与片段的 HTTP(S) URL，核验时间按 UTC 填写且不得晚于当前时间。停用只把 `enabled` 置为 false，不删除记录。接口见 `Project/doc/AI_REZEPTION_API.md` 第 3 节，纯校验逻辑见 [associations.ts](src/admin/catalog/associations.ts)。
 - [场次](src/admin/exams/)默认列出全部时期，含未发布与已归档记录。新场次默认不公开。全国安排需手填归档时区，城市和考点使用字典时区。报名时间保持官方精度。批次标识使用字母、数字、点、下划线或短横线，最长 64 位。只编辑本级批次，沿用上级时保留继承关系。
 - 保存场次会按人工核验处理，请先核实官方来源。编辑锁定考试类型、等级、国家和上级场次。变更日期时选择改期。版本冲突时先核对表单内容，再关闭并重新读取记录。版本历史可展开查看保存时的字段快照。
 
-`npm test` 包含[后台数据与验证规则](tests/admin.test.ts)。停止其他 Vite 开发进程后，在未设置 TLS 环境变量的终端运行 `npm run test:e2e`。[后台浏览器测试](tests/admin.spec.ts)拦截管理接口，真实会话 Cookie 和数据库写入需另用独立数据库与 HTTPS 联调。
+`npm test` 包含[后台数据与验证规则](tests/admin.test.ts)与[考点关联校验](tests/associations.test.ts)。停止其他 Vite 开发进程后，在未设置 TLS 环境变量的终端运行 `npm run test:e2e`。[后台浏览器测试](tests/admin.spec.ts)拦截管理接口，真实会话 Cookie 和数据库写入需另用独立数据库与 HTTPS 联调。
 
 ## F05 来源与采集
 
@@ -102,13 +103,16 @@ npm run dev -- --host localhost
 
 [对话页](src/public/rezeption/AiRezeption.vue)位于独立路径 `/ai-rezeption`，复用公开端的 `Toolbar.vue`、`theme.css`、`ExamCard.vue`、报名详情与目录加载。主导航在公开端显示「筛选查询 / AI Rezeption」两个入口。页面只调用 `POST /api/v1/public/ai-rezeption/turns` 与 `GET /api/v1/public/exams`，不触发采集。
 
-- 会话状态见 [useRezeption.ts](src/public/rezeption/useRezeption.ts)，纯逻辑与文案映射见 [model.ts](src/public/rezeption/model.ts)。每个标签页一次提交一轮；取消、新对话或离开页面后丢弃迟到响应。发送前从 `/api/v1/auth/csrf` 取令牌并保留会话 Cookie，失败写入 `code`/`requestId`。
+- 会话状态见 [useRezeption.ts](src/public/rezeption/useRezeption.ts)，纯逻辑与文案映射见 [model.ts](src/public/rezeption/model.ts)，历史会话管理见 [history.ts](src/public/rezeption/history.ts)。每个标签页一次提交一轮；取消、新对话或离开页面后丢弃迟到响应。发送前从 `/api/v1/auth/csrf` 取令牌并保留会话 Cookie，失败写入 `code`/`requestId`。
+- 对话历史侧边栏见 [HistorySidebar.vue](src/public/rezeption/HistorySidebar.vue)：首条提问作为标题，按「今天 / 昨天 / 更早」分组并按更新时间倒序，最多保留 50 条；支持关键词搜索（标题、提问与回复，多词同时命中）、点击切换（恢复消息、选项与卡片缓存，后续提问沿用该会话的 `context`）、单条删除与清空（均需二次确认）。桌面端默认展开，窄屏以抽屉覆盖并在选择后自动收起，Esc 可关闭。历史保存在同一标签页的 `sessionStorage`（`examtracker.rezeption.history`），关闭标签页不保留，不依赖后端账户；当前会话（`examtracker.rezeption`，version 2 带对话编号）仍可在刷新后恢复。清空历史后当前对话继续显示但不自动重新归档，再次提问才记为新的历史条目。旧版无编号会话首次加载时自动纳入历史。
 - 六类响应：`CLARIFY` 显示单个追问与可选按钮；`EXAMS` 先展示 5 张卡片并缓存同页其余 5 张，之后按该结果的 `query` 请求公开场次下一页并按场次 ID 去重；`CENTERS` 按城市分组，标注有匹配场次/所选日期暂无场次/暂无当前场次，并区分「考点官网」「核验依据」「查看场次」；`EMPTY` 提供放宽建议与筛选入口；`OUT_OF_SCOPE`、`RESET` 保留上下文或清空条件。
 - 会话保存在 `sessionStorage`（`examtracker.rezeption`），刷新后恢复；存储不可用时退回内存。新对话清空存储与消息。请求中断后恢复时保留提问并给出重试入口。
 - 失败区分繁忙、超时、非法请求、服务不可用、模型输出、网络、CSRF 与取消；失败消息保留原提问，提供「重试」与「使用筛选查询」，后者把已确认条件编码为 `/?typeIds=...` 等筛选页参数。
 - 中英文资源位于 `src/locales/zh-CN.ts`、`en.ts` 的 `nav` 与 `rezeption` 段；卡片沿用站点语言与官方名称。
 
-`npm test` 中的 [rezeption.test.ts](tests/rezeption.test.ts) 覆盖查询快照、筛选/考点链接、5+5 分页与去重、条件摘要、城市分组、失败分类与会话恢复。[rezeption.spec.ts](tests/rezeption.spec.ts) 用隔离接口验证澄清、卡片与加载更多、考点分组、空结果与超范围、超时重试、刷新恢复、语言切换及 375/768 宽度布局。
+`npm test` 中的 [rezeption.test.ts](tests/rezeption.test.ts) 覆盖查询快照、筛选/考点链接、5+5 分页与去重、条件摘要、城市分组、失败分类与会话恢复；[history.test.ts](tests/history.test.ts) 覆盖历史标题、快照/中断恢复、排序与上限、搜索、日期分组、切换/删除/清空、旧会话迁移与存储损坏容错。[rezeption.spec.ts](tests/rezeption.spec.ts) 用隔离接口验证澄清、卡片与加载更多、考点分组、空结果与超范围、超时重试、刷新恢复、语言切换、375/768 宽度布局，以及历史侧栏的切换、搜索、删除/清空、刷新保持与窄屏抽屉。
+
+**AI Rezeption 验收材料**位于 [acceptance/](acceptance/)：[40 条固定中英文用例](acceptance/cases.ts)、[独立验收库固定数据](acceptance/seed.sql)、[纯判定与汇总](acceptance/judge.ts)、[真实浏览器执行器](acceptance/live.ts)。`npm test` 含 [acceptance.test.ts](tests/acceptance.test.ts)，验证用例定义、查询/日期规范化、各类响应断言、首轮单列与预热后 P95/3 秒占比汇总；[AI_REZEPTION_ACCEPTANCE.md](../../doc/AI_REZEPTION_ACCEPTANCE.md) 记录前置数据、运行方式和实测表。**当前为方案 C：真实模型验收未执行，相关字段为阻塞/待实测**；`npm test` 通过不代表真实模型端到端达标。运行真实验收需独立数据库、运行中的后端与本地模型，并按记录第 4 节操作；Windows 未装 Playwright Chromium 时可设 `PLAYWRIGHT_CHANNEL=msedge` 使用本机 Edge。
 
 ## B10 来源接入核对
 

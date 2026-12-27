@@ -75,3 +75,4 @@ EXAMTRACKER_TEST_DB=true EXAMTRACKER_TEST_OLLAMA=true ./mvnw -o -Dtest=LocalGemm
 - 模型适配器测试使用本机 Ollama HTTP 桩，覆盖 /api/chat 请求格式、严格输出检查、超时、错误码和单次调用。
 - [V12](src/main/resources/db/migration/V12__goethe_intake.sql) 限定公开范围为中国以外的 Goethe-Zertifikat。未扩展生产数据范围。上海雅思等场景需要单独的联调目录。
 - 尚无实际模型变体、量化和推理运行时信息。真实模型的准确率、冷启动、预热后 P95 和 3 秒达标比例待用[固定用例](../../doc/AI_REZEPTION_ACCEPTANCE.md)实测。不能用模型桩的耗时评估部署性能。
+- 固定 40 条验收用例、独立验收数据、纯判定逻辑与真实浏览器执行器已交付（[用例与数据](../Frontend/acceptance/)、[验收记录](../../doc/AI_REZEPTION_ACCEPTANCE.md)）。当前为方案 C：未启动真实模型或后端执行端到端验收，验收记录中的通过数、冷启动和 P95 均为阻塞/待实测；`npm test` 的验收单元测试只验证判定/汇总逻辑与用例定义，不代表真实 Gemma 4 结果。模型接通后按记录第 4 节执行并回填，`503 AI_UNAVAILABLE` 轮次记为阻塞而非失败。

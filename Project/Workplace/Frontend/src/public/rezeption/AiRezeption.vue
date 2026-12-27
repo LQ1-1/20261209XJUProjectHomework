@@ -1,22 +1,49 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowUpRight, Bot, RefreshCw, RotateCcw, Send, Square, User } from '@lucide/vue'
+import { ArrowUpRight, Bot, History, RefreshCw, RotateCcw, Send, Square, User } from '@lucide/vue'
 import Toolbar from '../../shared/Toolbar.vue'
 import ExamCard from '../exams/ExamCard.vue'
 import CenterCard from './CenterCard.vue'
+import HistorySidebar from './HistorySidebar.vue'
 import { useDirectory } from '../filters/directory'
 import { useRezeption } from './useRezeption'
 import { describeQuery, filterHref, groupCenters, type CenterItem } from './model'
 
 const { t, locale } = useI18n()
 const { options } = useDirectory()
-const { messages, pending, cancelling, send, retry, cancel, reset, loadMore } = useRezeption()
+const {
+  messages, entries, currentId, pending, cancelling,
+  send, retry, cancel, reset, loadMore, openConversation, removeConversation, clearHistory,
+} = useRezeption()
 
 const input = ref('')
 const editor = ref<HTMLTextAreaElement>()
 const stream = ref<HTMLElement>()
 const userScrolled = ref(false)
+const historyOpen = ref(false)
+
+// 桌面端默认展开侧边栏；窄屏以抽屉形式覆盖，默认收起以免挤压对话。
+const desktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(min-width: 1024px)')
+  : null
+historyOpen.value = desktop?.matches ?? true
+
+function onMediaChange(event: MediaQueryListEvent) {
+  historyOpen.value = event.matches
+}
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && historyOpen.value && !desktop?.matches) historyOpen.value = false
+}
+onMounted(() => {
+  desktop?.addEventListener('change', onMediaChange)
+  window.addEventListener('keydown', onGlobalKeydown)
+  void scrollToLatest(true)
+})
+onBeforeUnmount(() => {
+  desktop?.removeEventListener('change', onMediaChange)
+  window.removeEventListener('keydown', onGlobalKeydown)
+})
 
 // 只有用户主动向上阅读较早内容时才停止自动滚动；否则新消息到达时滚到底部。
 function onScroll() {
@@ -49,8 +76,6 @@ watch(pending, async value => {
   if (document.activeElement === document.body) editor.value?.focus({ preventScroll: true })
 })
 
-onMounted(() => { void scrollToLatest(true) })
-
 function submit() {
   const text = input.value.trim()
   if (!text || pending.value) return
@@ -76,6 +101,27 @@ function choose(option: { name: string }) {
 
 function startNew() {
   reset()
+  input.value = ''
+  userScrolled.value = false
+  if (!desktop?.matches) historyOpen.value = false
+}
+
+function selectConversation(id: string) {
+  if (!openConversation(id)) return
+  input.value = ''
+  userScrolled.value = false
+  if (!desktop?.matches) historyOpen.value = false
+  void scrollToLatest(true)
+}
+
+function deleteConversation(id: string) {
+  removeConversation(id)
+  input.value = ''
+  userScrolled.value = false
+}
+
+function clearAllHistory() {
+  clearHistory()
   input.value = ''
   userScrolled.value = false
 }
@@ -126,16 +172,39 @@ function moreLabel(index: number) {
 <template>
   <div class="rezeption">
     <Toolbar />
-    <main class="wrap rezeption-main">
-      <header class="rezeption-head">
-        <div>
-          <h1>{{ t('rezeption.title') }}</h1>
-          <p>{{ t('rezeption.intro') }}</p>
-        </div>
-        <button class="secondary" type="button" :disabled="pending || !messages.length" @click="startNew">
-          <RotateCcw :size="16" />{{ t('rezeption.newChat') }}
-        </button>
-      </header>
+    <div class="rezeption-workspace">
+      <HistorySidebar
+        v-if="historyOpen"
+        :entries="entries"
+        :current-id="currentId"
+        @select="selectConversation"
+        @remove="deleteConversation"
+        @clear-all="clearAllHistory"
+        @close="historyOpen = false"
+      />
+      <div v-if="historyOpen" class="history-scrim" aria-hidden="true" @click="historyOpen = false"></div>
+      <main class="rezeption-main">
+        <header class="rezeption-head">
+          <div>
+            <h1>{{ t('rezeption.title') }}</h1>
+            <p>{{ t('rezeption.intro') }}</p>
+          </div>
+          <div class="head-actions">
+            <button class="secondary history-toggle" type="button"
+              :aria-label="t(historyOpen ? 'rezeption.history.close' : 'rezeption.history.open')"
+              :aria-expanded="historyOpen" aria-controls="rezeption-history"
+              :title="t(historyOpen ? 'rezeption.history.close' : 'rezeption.history.open')"
+              @click="historyOpen = !historyOpen">
+              <History :size="16" />
+              <span class="toggle-full">{{ t('rezeption.history.title') }}</span>
+              <span class="toggle-short">{{ t('rezeption.history.toggleShort') }}</span>
+              <span v-if="entries.length" class="history-badge">{{ entries.length }}</span>
+            </button>
+            <button class="secondary" type="button" :disabled="pending || !messages.length" @click="startNew">
+              <RotateCcw :size="16" />{{ t('rezeption.newChat') }}
+            </button>
+          </div>
+        </header>
 
       <section ref="stream" class="stream" role="log" aria-live="polite" :aria-label="t('rezeption.conversation')" @scroll="onScroll">
         <div v-if="!messages.length" class="welcome">
@@ -275,14 +344,24 @@ function moreLabel(index: number) {
         </button>
       </form>
       <p class="disclaimer">{{ t('rezeption.disclaimer') }}</p>
-    </main>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.rezeption { height: 100dvh; min-height: 480px; display: flex; flex-direction: column; }
-.rezeption-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 26px; padding-bottom: 24px; max-width: 900px; }
+.rezeption { height: 100dvh; min-height: 480px; display: flex; flex-direction: column; overflow: hidden; }
+.rezeption-workspace { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+.rezeption-workspace > .history-panel { height: 100%; }
+.history-scrim { display: none; }
+.rezeption-main { flex: 1; min-width: 0; width: 100%; max-width: 900px; margin-inline: auto; min-height: 0; display: flex; flex-direction: column; padding: 26px clamp(16px, 3.2vw, 28px) 24px; }
 .rezeption-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 2px solid var(--ink); }
+.rezeption-head > div { min-width: 0; }
+.head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+.history-toggle { position: relative; }
+.toggle-short { display: none; }
+.history-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: color-mix(in srgb, var(--blue) 13%, transparent); color: var(--blue); font-size: 11px; font-weight: 700; line-height: 1; }
 .rezeption-head h1 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.04em; line-height: 1.1; }
 .rezeption-head h1::after { content: ''; display: inline-block; background: var(--red); width: .16em; height: .16em; margin-left: .09em; }
 .rezeption-head p { color: var(--muted); margin-top: 8px; font-size: 15px; max-width: 620px; }
@@ -337,10 +416,21 @@ function moreLabel(index: number) {
 .composer .primary:enabled:hover { background: var(--ink); }
 .disclaimer { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 1023px) {
+  .rezeption-workspace { position: relative; }
+  .history-scrim { display: block; position: fixed; inset: 0; z-index: 20; background: #10131b66; }
+  .rezeption-workspace > .history-panel { z-index: 30; }
+}
 @media (max-width: 740px) {
-  .rezeption-main { padding-top: 18px; width: 92%; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .rezeption-main { padding-top: 18px; padding-inline: 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .rezeption-head { flex-wrap: nowrap; gap: 6px; padding-bottom: 12px; align-items: center; }
   .rezeption-head p { display: none; }
+  .head-actions { gap: 4px; }
+  .head-actions .secondary { padding: 8px 10px; font-size: 13px; min-height: 38px; }
+  .rezeption-head .history-toggle { gap: 4px; padding-right: 14px; }
+  .rezeption-head .history-toggle .toggle-full { display: none; }
+  .rezeption-head .history-toggle .toggle-short { display: inline; }
+  .rezeption-head .history-toggle .history-badge { margin-left: 1px; }
   .stream { padding: 14px 2px; gap: 16px; }
   .turn .bubble { max-width: 88%; padding: 10px 13px; }
   .welcome { padding: 8px 0; }

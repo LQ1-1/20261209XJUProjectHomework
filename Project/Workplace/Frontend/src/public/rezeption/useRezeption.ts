@@ -1,10 +1,11 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fetchExamsPage, postTurn, TurnError } from './api'
+import { createConversationHistory } from './history.ts'
 import {
-  FIRST_VISIBLE, classifyFailure, clearSession, dedupeCards, initialCards, loadSession, saveSession,
+  FIRST_VISIBLE, classifyFailure, dedupeCards, initialCards,
   type RezeptionRequest, type StoredMessage, type TurnContext, type TurnQuery, type TurnResponse,
-} from './model'
+} from './model.ts'
 
 function browserTimeZone() {
   try {
@@ -16,7 +17,7 @@ function browserTimeZone() {
 
 function sessionStore(): Storage | undefined {
   try {
-    return window.sessionStorage
+    return typeof window === 'undefined' ? undefined : window.sessionStorage
   } catch {
     return undefined
   }
@@ -24,14 +25,15 @@ function sessionStore(): Storage | undefined {
 
 /**
  * F04 AI Rezeption 会话状态机。
- * - 每个标签页一次只提交一轮；取消、新对话或离开页面后丢弃旧响应；
- * - 会话写入 sessionStorage，刷新可恢复；存储不可用时退回内存；
+ * - 每个标签页一次只提交一轮；取消、新对话或切换会话后丢弃旧响应；
+ * - 当前会话写入 sessionStorage，刷新可恢复；对话历史由 useConversationHistory 管理；
  * - 失败时保留提问与上下文，支持重试与筛选跳转。
  */
 export function useRezeption() {
   const { locale } = useI18n()
   const storage = sessionStore()
-  const messages = ref<StoredMessage[]>(loadSession(storage))
+  const history = createConversationHistory(storage)
+  const { messages, entries, currentId } = history
   const pending = ref(false)
   const cancelling = ref(false)
   let controller: AbortController | undefined
@@ -50,7 +52,8 @@ export function useRezeption() {
     return null
   })
 
-  watch(messages, value => saveSession(storage, value), { deep: true })
+  // 消息、卡片缓存、加载更多与失败标记的任何有效变化都写入当前会话与历史快照。
+  watch(messages, () => history.sync(), { deep: true })
 
   onUnmounted(() => {
     epoch++
@@ -156,14 +159,40 @@ export function useRezeption() {
     activeTarget = undefined
   }
 
-  /** 开始新对话：清空消息与会话存储，并使旧请求失效。 */
-  function reset() {
+  /** 丢弃进行中的请求（不写失败占位），用于切换/新建/清空会话。 */
+  function dropPending() {
     epoch++
     controller?.abort()
+    controller = undefined
     pending.value = false
     cancelling.value = false
-    messages.value = []
-    clearSession(storage)
+    activeTarget = undefined
+    activeText = ''
+  }
+
+  /** 开始新对话：保留历史记录，清空当前消息与当前会话存储。 */
+  function reset() {
+    dropPending()
+    history.startNew()
+  }
+
+  /** 打开一条历史对话；进行中的旧请求会被丢弃。 */
+  function openConversation(id: string) {
+    if (id === currentId.value) return true
+    if (!history.open(id)) return false
+    dropPending()
+    return true
+  }
+
+  /** 删除一条历史对话；若删除的是当前对话则回到新对话。 */
+  function removeConversation(id: string) {
+    if (id === currentId.value) dropPending()
+    history.remove(id)
+  }
+
+  /** 清空全部历史；当前对话作为未归档会话继续保留。 */
+  function clearHistory() {
+    history.clearAll()
   }
 
   /** 加载更多：先用同页缓存，缓存用尽后按该结果块的查询快照请求下一页。 */
@@ -198,5 +227,12 @@ export function useRezeption() {
     }
   }
 
-  return { messages, pending, cancelling, context, send, retry, cancel, reset, loadMore }
+  return {
+    messages, entries, currentId,
+    pending, cancelling, context,
+    send, retry, cancel, reset, loadMore,
+    openConversation, removeConversation, clearHistory,
+    historyGroups: history.groups,
+    searchHistory: history.search,
+  }
 }
