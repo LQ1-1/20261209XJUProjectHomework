@@ -22,3 +22,14 @@
 [候选模板](../../Workplace/Backend/src/main/resources/templates/datasource/goethe/sg.yaml)仅处理常规证书。要求六个等级标题可辨认，按标题划定范围，报名地址只有在归属明确时才提取。暂按 Singapore 城市和 Goethe-Institut Singapore 考点匹配。真实 HTML 的标题、列表层级及链接归属仍须用获准样本核实。
 
 仅核对了公开信息。具体等级、自动访问、提取、存储及公开展示依据尚未确认。未启用采集，在线测试、首批审核和公开查询待验。
+
+### 多地区单一等级页面（2026-12-29 并入）
+
+2026-12-29 从 `main` 合并多地区模板与 Chrome 采集。
+
+- 固定网址优先匹配：新加坡整页 `goethe.sg.dates`，柏林 B1 页面 `goethe.de.berlin.b1`。
+- 其他官网单一等级页面按路径匹配 `goethe.zertifikat.<国家小写代码>`，仅接受 `https://www.goethe.de/ins/<国家>/<语言>/…/prf/` 下的 A1 至 C2 页面（含移动版、`ort/城市/`、`gzsd1`、`gzsd2`），中国地区除外。请求地址始终取登记的官方引用地址；带查询参数、PDF 和一般介绍页不匹配。
+- 通用模板解析 HTML 内 schema.org JSON-LD 的 ItemList 与 EducationEvent，只收录明确标明的成人整场考试；青少年考试不导入。考试日期按考试地点当地日期，保留跨日范围与不同考点的同日场次。
+- 尚未建立计划的「待核验」链接可在「来源与采集」点「重新匹配模板」，匹配成功只生成停用草稿，不替换已有计划、不发起外站请求。
+
+合并后的验证仅覆盖隔离样本和单元测试：[GoetheDatesTest](../../Workplace/Backend/src/test/java/com/examtracker/datasource/adapter/GoetheDatesTest.java)、[GoetheScheduleTest](../../Workplace/Backend/src/test/java/com/examtracker/GoetheScheduleTest.java)、[SourceIntakeTest](../../Workplace/Backend/src/test/java/com/examtracker/datasource/SourceIntakeTest.java)。[英国模拟样本](../../Workplace/Backend/src/test/java/com/examtracker/GoetheScheduleTest.java)不是真实在线结果。真实访问、各国家页面结构、首批核验与公开展示仍待按 B10 单独核实；在线测试依赖本机 Chrome，见[操作手册](../ExamTracker操作手册.md#collect)与[后端说明](../../Workplace/Backend/README.md#通过-chrome-获取考试日程)。

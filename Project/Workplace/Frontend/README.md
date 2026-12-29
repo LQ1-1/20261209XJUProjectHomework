@@ -79,6 +79,8 @@ npm run dev -- --host localhost
 
 两级管理员均可在 `/admin` 打开“来源与采集”。沿用 [F04 的本地联调配置](#本地联调)，无需新增 SQL。接口依赖后端 [B05 来源配置](../Backend/README.md#b05-来源与授权)、[B06 调度](../Backend/README.md#b06-集中采集与调度)和 [B07 样本预览](../Backend/README.md#样本与正式数据)。仅做本地联调时，使用独立数据库并在后端设置 `EXAMTRACKER_COLLECTION_ENABLED=false`。此时在线测试与立即采集不可用，手动预览仍可操作。
 
+在线测试与采集由后端统一通过 Playwright 驱动本机 Chrome 读取页面，未安装 Chrome 时仍可使用来源配置、手动预览和授权流程。来源列表对没有计划的「待核验」链接显示「重新匹配模板」：匹配新加坡整页、柏林 B1 或 `goethe.zertifikat.<国家代码>` 单一等级页面后生成停用草稿，不替换已有计划、不发起请求。调度区显示获取方式；`BROWSER_UNAVAILABLE`、`ACCESS_DENIED`、`GOETHE_NO_SCHEDULE`、`UNRESOLVED_LOCATION`、`STRUCTURE_CHANGED` 会附带中文处理提示。样本预览区分「没有可核实日程」与正常行，多地区行可显示跨日范围。
+
 1. 在[组合与计划](src/admin/sources/Sources.vue)选择国家和考试类型。新增组合默认关闭，周期默认 7 天。停用组合会影响公开展示。重新启用前检查该组合已有的生效计划。
 2. [添加来源](src/admin/sources/DraftEditor.vue)时分开填写官方引用地址和实际请求地址。保存草稿后可对比生效配置。模板升级时可保持现状、忽略该版本，或在编辑器中选择新版载入默认值，再按需合并原有自定义项。未匹配模板时可手动设置 HTML 或 JSON 规则，字段见[解析规则说明](../Backend/README.md#配置-rules)。
 3. 在[样本预览](src/admin/sources/SamplePanel.vue)中提交 UTF-8 文本或文件，最多 2 MiB。分页草稿可一次选取多个文件，按文件名中的数字排序，上传前核对顺序。上限按整批计算。手动缓存可按保存后的规则重新解析。预览在线缓存只读取已有样本。两类缓存可一并清除。手动预览不会授予发布资格。
@@ -120,7 +122,7 @@ npm run dev -- --host localhost
 
 配合[新版后端](../Backend/README.md#b10-来源接入核对)使用。在“来源与采集”选择 IELTS Academic、IELTS General Training 或 Goethe-Zertifikat 的组合后，可手动打开对应品牌的考点目录。页面不会自动请求目录或将其填入来源。草稿的“考试名称解析”默认精确匹配，核实日程列的实际内容后再选品牌规则。
 
-新加坡组合下可选 `goethe.sg.dates` 或 `ielts.sg.idp`。核对[来源说明](../Backend/README.md#新加坡候选模板)并单独填写官方引用地址。选择候选模板仅载入固定设置，不会发请求、授予权限或发布场次。
+新加坡组合下可选 `goethe.sg.dates` 或 `ielts.sg.idp`；德国组合下可用 `goethe.de.berlin.b1`；其他已开放国家的 Goethe 单等级页面使用 `goethe.zertifikat.<国家小写代码>`。核对[来源说明](../Backend/README.md#新加坡候选模板)、[多地区考次说明](../Backend/README.md#goethe-zertifikat-多地区考次)并单独填写官方引用地址。选择模板仅载入固定设置，不会发请求、授予权限或发布场次；通用模板的请求地址取自官方引用地址。
 
 自定义草稿可在“解析格式”选择“分组解析（Java）”，按[规则说明](../Backend/README.md#分组和分页)填写组及行的定位方式。勾选“启用按页码采集”后需核对整个页码范围的许可。每页须能验证页码、总页数及本页完整性。
 
