@@ -34,12 +34,14 @@ function linkTitle(address: string) {
   const code = address.match(/\/ins\/([a-z]{2})\//i)?.[1]?.toUpperCase()
   return code ? 'Goethe · ' + code : t('admin.scheduleLink')
 }
-function submit() {
+const rematching = ref(false)
+function submit(waiting?: Item) {
+  rematching.value = !!waiting
   receipt.value = undefined
   save.run(async () => {
     try {
-      receipt.value = await api('sources/links', 'POST', { url: url.value.trim() })
-      url.value = ''
+      receipt.value = await api('sources/links', 'POST', { url: waiting?.url ?? url.value.trim() })
+      if (!waiting) url.value = ''
       reload()
     } catch (e) {
       if (!(e instanceof HttpError)) throw e
@@ -67,7 +69,7 @@ function manage(item?: Item) {
       <h2>{{ t('admin.sources') }}</h2>
       <button @click="reload"><RefreshCw :size="16" />{{ t('admin.refresh') }}</button>
     </div>
-    <form class="intake" @submit.prevent="submit">
+    <form class="intake" @submit.prevent="submit()">
       <label for="schedule-url">{{ t('admin.scheduleLink') }}</label>
       <div>
         <input id="schedule-url" v-model="url" required type="url" maxlength="1024" :disabled="save.busy.value"
@@ -76,7 +78,10 @@ function manage(item?: Item) {
       </div>
       <p id="scope-note">{{ t('admin.linkHint') }}</p>
       <Feedback :error="save.error.value" :pending="save.busy.value" />
-      <p v-if="receipt" role="status">{{ t(receipt.duplicate ? 'admin.linkDuplicate' : 'admin.linkSaved') }}</p>
+      <p v-if="receipt && rematching && !pending && !error" role="status">
+        {{ t(items?.some(i => i.sourceId === receipt?.sourceId && i.planId) ? 'src.matched' : 'src.unmatched') }}
+      </p>
+      <p v-else-if="receipt && !rematching" role="status">{{ t(receipt.duplicate ? 'admin.linkDuplicate' : 'admin.linkSaved') }}</p>
     </form>
     <div class="section-head">
       <h3>{{ t('admin.sourceList') }} <span class="count" v-if="data">{{ data.length }}</span></h3>
@@ -93,6 +98,8 @@ function manage(item?: Item) {
       </div>
       <div class="actions">
         <strong>{{ t('admin.linkState.' + item.state) }}</strong>
+        <button v-if="item.state === 'WAITING' && !item.planId" :disabled="save.busy.value || pending"
+          @click="submit(item)"><RefreshCw :size="16" />{{ t('src.rematch') }}</button>
         <button :disabled="save.busy.value" @click="manage(item)">{{ t('admin.manage') }}</button>
       </div>
     </article>

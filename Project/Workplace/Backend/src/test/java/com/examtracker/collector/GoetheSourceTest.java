@@ -18,6 +18,28 @@ class GoetheSourceTest extends DispatchFixture {
     @Override String examType() { return "Goethe-Zertifikat"; }
 
     @Test
+    void onlineTestReportsMissingLocationsWithoutPublishingOrCaching() {
+        var settings = new Settings(url,"DE",Format.HTML,Map.of(
+                "rows","article","country","::attr(data-country)","examName","h2",
+                "examLabelMode","GOETHE","date","time","city",".city","complete","#schedule"),"dd.MM.uuuu",null);
+        var plan = sources.create(new Create(scope.id(),url,new Draft("Test",null,null,null,settings)),actor);
+        var draft = sources.review(plan.id(),new Review(plan.version(),true,true,true,true,
+                "test","fixture",1,null),actor);
+        respond("""
+                <main id="schedule"><article data-country="DE">
+                  <h2>Goethe-Zertifikat B1</h2><time>04.05.2031</time><span class="city">Test city</span>
+                </article></main>
+                """);
+        service.request(draft.id(),draft.version(),Purpose.ONLINE_TEST,actor);
+        assertThat(worker.runOne(processor)).isTrue();
+        var task = service.state(draft.id()).recent().getFirst();
+        assertThat(task.status()).isEqualTo("FAILED");
+        assertThat(task.reason()).isEqualTo("UNRESOLVED_LOCATION");
+        assertThat(sources.get(draft.id()).live()).isNull();
+        assertThat(samples.available()).isEmpty();
+    }
+
+    @Test
     void onlyTheUnambiguousLevelReachesThePublicScheduleAfterApproval() {
         var settings = new Settings(url,"DE",Format.HTML,Map.of(
                 "rows","article","country","::attr(data-country)","examName","h2",

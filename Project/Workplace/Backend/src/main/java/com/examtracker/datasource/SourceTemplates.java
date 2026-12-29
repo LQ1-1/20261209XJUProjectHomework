@@ -1,6 +1,7 @@
 package com.examtracker.datasource;
 
 import com.examtracker.datasource.adapter.ExamLabel;
+import com.examtracker.datasource.adapter.GoetheExamPage;
 import com.examtracker.datasource.adapter.ScheduleAdapter;
 import jakarta.validation.Validator;
 import org.springframework.core.io.support.ResourcePatternResolver;
@@ -29,6 +30,11 @@ class SourceTemplates {
 
     SourceTemplates(ResourcePatternResolver resources, ObjectMapper json, Validator validator) throws IOException {
         this.json = json;
+        for (String country : Locale.getISOCountries()) {
+            if ("CN".equals(country)) continue;
+            var candidate = GoetheExamPage.template(country);
+            catalog.put(candidate.id(), candidate);
+        }
         var options = new LoaderOptions();
         options.setAllowDuplicateKeys(false);
         var yaml = new Yaml(new SafeConstructor(options));
@@ -55,22 +61,28 @@ class SourceTemplates {
         return id == null ? null : catalog.get(id);
     }
 
-    Snapshot resolve(Draft input, SourceMapper.Directory directory, long scopeId, Snapshot previous) {
+    Snapshot resolve(Draft input, SourceMapper.Directory directory, long scopeId, Snapshot previous, String citation) {
         Settings settings = input.custom();
+        Settings defaults = null;
         if (input.templateId() != null) {
             var template = find(input.templateId());
             if (template == null || !Objects.equals(template.version(), input.templateVersion())
                     || !template.countries().contains(directory.country())
                     || !template.examTypes().contains(directory.examType()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Template unavailable or changed");
-            settings = merge(template.defaults(), settings);
+            defaults = template.defaults();
+            if ("GOETHE_DATES".equals(defaults.rules().get("adapter"))) {
+                var page = GoetheExamPage.from(citation);
+                if (page == null || !directory.country().equals(page.country())) throw invalid();
+                defaults = GoetheExamPage.settings(page.url(), page.country());
+            }
+            settings = merge(defaults, settings);
         } else if (input.templateVersion() != null) {
             throw invalid();
         }
         validate(settings);
         if (!matchesExam(settings, directory)) throw invalid();
-        if (settings.rules().containsKey("adapter")
-                && (input.templateId() == null || !settings.equals(find(input.templateId()).defaults())))
+        if (settings.rules().containsKey("adapter") && !settings.equals(defaults))
             throw invalid();
         // Keep the request URL verbatim, including parameter order. B06 owns request deduplication.
         String target = digest(PagePolicy.from(settings).target(scopeId, settings));

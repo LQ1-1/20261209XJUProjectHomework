@@ -31,6 +31,9 @@ const targets = ['collection', 'onlineTest'] as const
     <div class="pair">
       <section class="snapshot" v-for="key in targets" :key="key">
         <h3>{{ t(key === 'onlineTest' ? 'src.draftAccess' : 'src.liveAccess') }}</h3>
+        <p v-if="status.state[key === 'onlineTest' ? 'onlineTestMode' : 'collectionMode'] === 'CHROME'">
+          {{ t('src.chromeMode') }}
+        </p>
         <p v-if="!status.state[key]">{{ t('src.noAccess') }}</p>
         <template v-else>
           <p>{{ t('src.attempt') }} · {{ stamp(status.state[key].lastAttemptAt) }}</p>
@@ -50,6 +53,9 @@ const targets = ['collection', 'onlineTest'] as const
           <p>{{ stamp(task.scheduledAt) }} → {{ stamp(task.finishedAt) }}</p>
           <p>{{ [task.phase, task.reason].filter(Boolean).join(' · ') }}</p>
           <p class="caution" v-if="task.reason === 'ACCESS_DENIED'">{{ t('src.fetchDenied') }}</p>
+          <p class="caution" v-else-if="task.reason === 'BROWSER_UNAVAILABLE'">{{ t('src.browserUnavailable') }}</p>
+          <p class="caution" v-else-if="task.reason === 'GOETHE_NO_SCHEDULE'">{{ t('src.noGoetheSchedule') }}</p>
+          <p class="caution" v-else-if="task.reason === 'UNRESOLVED_LOCATION'">{{ t('src.checkLocation') }}</p>
           <p class="caution" v-else-if="task.reason === 'STRUCTURE_CHANGED'">{{ t('src.checkStructure') }}</p>
         </div>
         <p v-if="task.requestId">{{ t('src.request') }} #{{ task.requestId }}</p>

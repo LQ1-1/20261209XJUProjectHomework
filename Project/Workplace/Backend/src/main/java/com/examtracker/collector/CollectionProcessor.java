@@ -4,12 +4,18 @@ import java.util.List;
 import com.examtracker.datasource.SourceData.Outcome;
 import com.examtracker.datasource.SourceData.Permit;
 
-// B07 supplies this bean. Processing never initiates a network request.
+// Processing never initiates a network request.
 // Call checkpoint before each local write, in the same transaction as the write.
+@FunctionalInterface
 public interface CollectionProcessor {
     record BatchReady(long taskId) {}
+    enum Failure { GOETHE_NO_SCHEDULE, UNRESOLVED_LOCATION }
+    record Result(Outcome outcome, Failure failure) {
+        public Result(Outcome outcome) { this(outcome, null); }
+        public Result(Failure failure) { this(Outcome.FAILED, failure); }
+    }
 
-    enum Phase { STAGING, VALIDATING, PUBLISHING, FINISHED }
+    enum Phase { STAGING, VALIDATING }
 
     interface Checkpoint {
         void enter(Phase phase);
@@ -18,5 +24,6 @@ public interface CollectionProcessor {
     // Local restart reconciliation only. Never refetch a response.
     default void recover() {}
 
-    Outcome process(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint);
+    // Diagnostics must be codes, never fetched content.
+    Result process(long taskId, Permit permit, List<byte[]> pages, Checkpoint checkpoint);
 }

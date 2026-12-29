@@ -28,20 +28,23 @@ class DispatchService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
-    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent) {}
+    record State(Schedule schedule, Access collection, Access onlineTest, List<Task> recent,
+                 String onlineTestMode, String collectionMode) {}
 
     @Transactional(readOnly = true)
     public State state(long id) {
         var plan = sources.get(id);
         return new State(db.schedule(id), access(plan.live(), plan.livePermission()),
-                access(plan.draft(), plan.draftPermission()), db.recent(id));
+                access(plan.draft(), plan.draftPermission()), db.recent(id),
+                plan.draft() == null ? null : ChromeTransport.MODE,
+                plan.live() == null ? null : ChromeTransport.MODE);
     }
 
     private Access access(Snapshot snapshot, Permission grant) {
         if (snapshot == null) return null;
         var access = db.access(RequestTarget.of(snapshot.settings().requestUrl()).hash());
         if (access == null || grant == null) return access;
-        Instant next = access.lastAttemptAt().plus(grant.minimumDays(), DAYS);
+        Instant next = access.lastAttemptAt().plusSeconds(10);
         return next.isAfter(access.nextAllowedAt())
                 ? new Access(access.lastAttemptAt(), access.lastSuccessAt(), next, access.lastHttpStatus()) : access;
     }
@@ -121,7 +124,7 @@ class DispatchService {
             } else if (priority == 1) {
                 var state = db.access(url.hash());
                 if (state != null && (state.nextAllowedAt().isAfter(now())
-                        || state.lastAttemptAt().plus(permit.minimumDays(), DAYS).isAfter(now())))
+                        || state.lastAttemptAt().plusSeconds(10).isAfter(now())))
                     throw new ResponseStatusException(TOO_MANY_REQUESTS);
             }
         }

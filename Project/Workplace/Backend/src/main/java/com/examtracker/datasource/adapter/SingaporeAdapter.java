@@ -32,7 +32,7 @@ public enum SingaporeAdapter implements ScheduleAdapter {
                 : Set.of("IELTS Academic","IELTS General Training").contains(type));
     }
 
-    public JsonNode extract(Element doc) {
+    public JsonNode extract(Element doc, Settings settings) {
         var rows = this == GOETHE_SG ? goethe(doc) : ielts(doc);
         if (rows.isEmpty()) throw new IllegalArgumentException();
         return JSON.valueToTree(Map.of("items", rows, "count", rows.size()));
@@ -92,8 +92,9 @@ public enum SingaporeAdapter implements ScheduleAdapter {
             if (start < 0) throw new IllegalArgumentException();
             String dates = block.substring(start + marker.length()).strip();
             if (dates.equals("New dates coming soon")) continue;
-            // Only discard the known deadline notation. Reject unfamiliar annotations.
-            String listed = clean(dates.replaceAll("\\(\\s*" + EXAM_DATE.pattern() + "\\s*\\)"," "));
+            // Only discard the known deadline and waiting-list notations. Reject unfamiliar annotations.
+            String listed = clean(dates.replaceAll("\\(\\s*" + EXAM_DATE.pattern() + "\\s*\\)"," ")
+                    .replaceAll("\\(\\s*WAITING LIST\\s*\\)"," "));
             for (String date : listed.split(" ")) {
                 if (!EXAM_DATE.matcher(date).matches()) throw new IllegalArgumentException();
                 var item = row("Goethe-Zertifikat",date);

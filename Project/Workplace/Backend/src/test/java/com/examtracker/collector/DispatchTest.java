@@ -35,7 +35,7 @@ class DispatchTest extends DispatchFixture {
                 start.await(5,TimeUnit.SECONDS);
                 return worker.runOne((id, permit, body, checkpoint) -> {
                     calls.incrementAndGet();
-                    return Outcome.CONFIRMED_EMPTY;
+                    return new CollectionProcessor.Result(Outcome.CONFIRMED_EMPTY);
                 });
             }));
             for (var run : runs) run.get(15,TimeUnit.SECONDS);
@@ -44,6 +44,8 @@ class DispatchTest extends DispatchFixture {
         assertThat(calls).hasValue(2);
         assertThat(sources.get(draft.id()).draft().onlineTest().outcome()).isEqualTo(Outcome.CONFIRMED_EMPTY);
         var state = service.state(live.id());
+        assertThat(state.collectionMode()).isEqualTo("CHROME");
+        assertThat(state.onlineTestMode()).isNull();
         assertThat(state.recent().getFirst().status()).isEqualTo("SUCCESS");
         assertThat(state.collection().nextAllowedAt()).isEqualTo(START.plus(3,DAYS));
         assertThat(state.schedule().nextRunAt()).isEqualTo(START.plus(7,DAYS));
@@ -181,6 +183,8 @@ class DispatchTest extends DispatchFixture {
         http.response = new CollectionTransport.Response(403, null, new byte[0]);
         assertThat(worker.runOne((id, permit, body, checkpoint) -> fail("403 entered parser"))).isTrue();
         var state = service.state(draft.id());
+        assertThat(state.onlineTestMode()).isEqualTo("CHROME");
+        assertThat(state.collectionMode()).isNull();
         var task = state.recent().getFirst();
         assertThat(task.status()).isEqualTo("FAILED");
         assertThat(task.phase()).isEqualTo("FETCHING");
@@ -214,7 +218,7 @@ class DispatchTest extends DispatchFixture {
         var second = live(url + "&page=2",1);
         clock.time = clock.time.plusSeconds(10);
         http.response = new CollectionTransport.Response(200,null,new byte[0]);
-        worker.runOne((id,permit,body,checkpoint) -> Outcome.FAILED);
+        worker.runOne((id,permit,body,checkpoint) -> new CollectionProcessor.Result(Outcome.FAILED));
         assertThat(service.state(second.id()).schedule().pausedReason()).isEqualTo("STRUCTURE_CHANGED");
         assertThat(service.state(second.id()).recent().getFirst().phase()).isEqualTo("PARSING");
     }
@@ -226,7 +230,7 @@ class DispatchTest extends DispatchFixture {
         CollectionProcessor parser = (id, permit, body, checkpoint) -> {
             assertThat(Thread.currentThread().getName()).startsWith("collection-worker-");
             parsed.countDown();
-            return Outcome.RECORDS;
+            return new CollectionProcessor.Result(Outcome.RECORDS);
         };
         beans.registerSingleton("parser", parser);
         var scheduler = new CollectionScheduler(db,audit,service,worker,beans.getBeanProvider(CollectionProcessor.class));
