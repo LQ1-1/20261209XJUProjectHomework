@@ -25,6 +25,7 @@ export function preview(kind: Kind): Preview {
       id: 33, version: 2, businessVersion: current?.data.version ?? 7, status: 'PENDING', kind,
       sessionId: current?.id ?? null, stagingId: batch ? 55 : null, batchId: batch?.id ?? null,
       reason: 'MANUAL_RECORD', updatedAt: now, resolvedBy: null, resolvedAt: null, result: null,
+      summary: 'Example Test · DE · 2027-04-05',
     },
     batch, current, detailsExpired: false, missingSessionIds: [],
     rows: batch ? [{ id: 55, valid: kind !== 'ANOMALY', data: {

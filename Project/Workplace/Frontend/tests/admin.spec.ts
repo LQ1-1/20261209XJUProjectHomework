@@ -113,6 +113,43 @@ test('mobile editor keeps the draft on conflict, including national zone and dis
   })
 })
 
+test('exam list separates status and publication, reveals reset after filtering and fits a phone', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 820 })
+  const exams = [
+    { archived: false, exam: { id: 21, examName: 'Goethe-Zertifikat', level: 'B1', country: 'DE', city: 'Berlin', center: 'Goethe-Institut Berlin',
+      examDateStart: '2027-03-12', examDateEnd: null, status: 'SCHEDULED', published: true, windows: [] } },
+    { archived: false, exam: { id: 22, examName: 'Goethe-Zertifikat', level: 'B2', country: 'DE', city: 'Berlin', center: null,
+      examDateStart: '2027-03-18', examDateEnd: null, status: 'CANCELLED', published: false, windows: [] } },
+    { archived: true, exam: { id: 23, examName: 'Goethe-Zertifikat', level: 'A2', country: 'DE', city: 'Berlin', center: null,
+      examDateStart: '2026-01-18', examDateEnd: null, status: 'SCHEDULED', published: true, windows: [] } },
+  ]
+  const queries: URL[] = []
+  await setup(page, admin)
+  await page.route('**/api/v1/admin/exams**', route => {
+    const url = new URL(route.request().url())
+    queries.push(url)
+    return route.fulfill({ json: { total: 3, items: exams } })
+  })
+  await page.getByRole('button', { name: '刷新' }).click()
+  const rows = page.locator('.exam-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0).locator('.tag[data-status=SCHEDULED]')).toHaveText('正常')
+  await expect(rows.nth(0).locator('.tag-published')).toHaveText('已发布')
+  await expect(rows.nth(1).locator('.tag[data-status=CANCELLED]')).toHaveText('取消')
+  await expect(rows.nth(1).locator('.tag-muted').first()).toHaveText('未发布')
+  await expect(rows.nth(2)).toContainText('已归档')
+  await expect(rows.nth(0).getByRole('button', { name: '编辑' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重置' })).toHaveCount(0)
+  await page.getByLabel('场次状态').selectOption('CANCELLED')
+  await expect(page.getByRole('button', { name: '重置' })).toBeVisible()
+  await expect.poll(() => queries.at(-1)?.searchParams.get('statuses')).toBe('CANCELLED')
+  await page.getByRole('button', { name: '重置' }).click()
+  await expect(page.getByRole('button', { name: '重置' })).toHaveCount(0)
+  await expect.poll(() => queries.at(-1)?.searchParams.get('statuses')).toBeNull()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.screenshot({ path: info.outputPath('exams-list-mobile.png'), fullPage: true })
+})
+
 test('editing a session uses its own windows and original version, preserving official time precision', async ({ page }) => {
   await setup(page, admin)
   const exam = {

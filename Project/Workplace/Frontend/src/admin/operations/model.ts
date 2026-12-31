@@ -33,6 +33,10 @@ export function filters(planId?: number) {
   }
 }
 
+export function clearedFilters(): ReturnType<typeof filters> {
+  return { category: '', action: '', status: '', actorId: '', targetId: '', from: '', until: '' }
+}
+
 // The labels explicitly specify UTC, independent of the device time zone.
 export function logQuery(values: ReturnType<typeof filters>) {
   const query = new URLSearchParams()

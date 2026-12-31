@@ -145,7 +145,7 @@ mysql --default-character-set=utf8mb4 -u root -p examtracker_acceptance < accept
 | 响应时间 | 预热后 P95 ≤ 3000ms，且至少 95% 的请求在 3 秒内显示结果；首轮与冷启动单列；浏览器 10 秒超时 | 未执行，待实测 |
 | 范围边界 | 上海雅思不扩展到生产范围；返回明确澄清且不虚构雅思场次 | 已固化期望，待实测 |
 
-判定由 [judge.ts](../Workplace/Frontend/acceptance/judge.ts) 的 `summarize` 执行：必须执行完 40 条、通过数 ≥38、必问与日期两类全部通过、预热后样本 ≥20 且 P95 ≤3s、3 秒内占比 ≥95%，才可能 `accepted=true`；被中断、样本不足或任一条件不满足均为不通过。对应单元测试见 [acceptance.test.ts](../Workplace/Frontend/tests/acceptance.test.ts)，当前 13 条验收单元测试通过（`npm test` 共 49 条通过），另有既有 Playwright 回归 57 条通过。
+判定由 [judge.ts](../Workplace/Frontend/acceptance/judge.ts) 的 `summarize` 执行：必须执行完 40 条、通过数 ≥38、必问与日期两类全部通过、预热后样本 ≥20 且 P95 ≤3s、3 秒内占比 ≥95%，才可能 `accepted=true`；被中断、样本不足或任一条件不满足均为不通过。对应单元测试见 [acceptance.test.ts](../Workplace/Frontend/tests/acceptance.test.ts)，当前 13 条验收单元测试通过（`npm test` 共 64 条通过，含 2026-12-27 新增的原因映射、审核差异与清除筛选单元测试），另有 Playwright 全量回归 68 条通过（2026-12-29，合并 `main` 后，Edge，详见 [DAY5_DELIVERY.md](DAY5_DELIVERY.md)）。
 
 ## 7. 范围边界与已知限制
 

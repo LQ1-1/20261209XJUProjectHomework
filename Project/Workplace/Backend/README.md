@@ -290,7 +290,7 @@ SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank
 
 ## B10 来源接入核对
 
-本轮沿用 V11。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道。未预选国家或创建采集计划。
+当前迁移至 V13。正式来源状态分见 [IELTS](../../doc/sources/IELTS.md) 和 [Goethe](../../doc/sources/GOETHE.md)。后台的考点目录仅供管理员查找渠道；单链接来源提交与考点–考试关联分别见 [V12](src/main/resources/db/migration/V12__goethe_intake.sql) 和 [V13](src/main/resources/db/migration/V13__center_exam_association.sql)。
 
 ### 通过 Chrome 获取考试日程
 
@@ -344,7 +344,7 @@ B07 的 HTML 和 JSON 规则可增配 `rules.examLabelMode`，`examName` 仍指�
 - firstReview 给出同一验证范围的最近首审任务及决定。没有任务时为 null，批次清理后行数为空。首审通过后仍可能没有当前公开场次。
 - examples 复用公开查询默认条件，只计直接引用此生效来源的场次。按考试日期和 ID 给出前五项及总数，空数组表示零项。间接继承、手工引用和其他来源的场次不计入。checkedAt 是本地核对时间。验收时另外打开公开端核对来源与报名信息。
 
-[IELTS 流程测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java)和 [Goethe 流程测试](src/test/java/com/examtracker/collector/GoetheSourceTest.java)使用独立数据库、测试响应及可控时钟。真实验收仍依赖各地区获准的具体日程及首批实际记录。
+[IELTS 流程测试](src/test/java/com/examtracker/collector/ReviewFlowTest.java)和 [Goethe 流程测试](src/test/java/com/examtracker/collector/GoetheSourceTest.java)使用独立数据库、测试响应及可控时钟。[来源提交测试](src/test/java/com/examtracker/datasource/SourceIntakeTest.java)验证单链接建草稿、重复提交、无模板待核验、非 Goethe 与 CN 范围拒绝和考点关联迁移。真实验收仍依赖各地区获准的具体日程及首批实际记录。
 
 ## AI Rezeption
 
